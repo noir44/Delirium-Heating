@@ -372,6 +372,19 @@ def build_intake():
     cyl((1.5, south - 0.01, Z_PIPE), (1.5, south - 0.05, Z_PIPE), R_PIPE * 1.25, M["dark"])
 
 
+def build_pipemill(degrees=0):
+    # The Meshy pipe mill (concept art/concept/pipe_machine_1.png), x 0..2,
+    # y -2..0: a coil of sheet metal, the forming rolls and the welding head,
+    # the finished pipes on a rack. Its long side fits the 2x2 cells.
+    obj = load_model("pipemill")
+    obj.data.transform(Matrix.Rotation(math.radians(degrees), 4, "Z"))
+    lo, hi = bounds(obj)
+    k = 1.90 / max(hi.x - lo.x, hi.y - lo.y)
+    obj.matrix_world = (Matrix.Translation(Vector((1.0, -1.0, 0.0))) @ Matrix.Scale(k, 4)
+                        @ Matrix.Translation(Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z))))
+    print("PIPEMILL size", round((hi.x - lo.x) * k, 3), round((hi.y - lo.y) * k, 3), round((hi.z - lo.z) * k, 3))
+
+
 def build_boiler(facing):
     # Front to the south: x 0..3, y -2..0. A brick furnace with the steel
     # drum on it, the chimney behind on the right, the hot water tank in
@@ -599,3 +612,7 @@ for facing, degrees in (("N", 0), ("W", 90), ("S", 180), ("E", 270)):
 for facing in ("S", "E"):
     shoot("boiler_" + facing, lambda: build_boiler(facing), 384, 32, True)
 shoot("intake", build_intake, 384, 32, True)
+# The pipe mill (not cut into tiles yet): front to the south = the model
+# turned 90 degrees (coil to the west, pipes out to the east), to the east = 0.
+shoot("pipemill_S", lambda: build_pipemill(90), 384, 32, True)
+shoot("pipemill_E", lambda: build_pipemill(0), 384, 32, True)

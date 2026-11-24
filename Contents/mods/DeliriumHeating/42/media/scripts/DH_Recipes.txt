@@ -210,4 +210,77 @@ module DelHeat
 			item 1 DelHeat.Boiler,
 		}
 	}
+
+	/* pallets of 50 pipes: a pallet, 2 ropes and the pipes, as Delirium-Roads */
+	craftRecipe CreatePalletHeatingPipes
+	{
+		timedAction = Making,
+		time = 150,
+		category = Heating,
+		Tags = InHandCraft;CanBeDoneInDark,
+		inputs
+		{
+			item 1 [Base.Mov_PalletEmpty],
+			item 2 [Base.Rope],
+			item 50 [DelHeat.Pipe],
+		}
+		outputs
+		{
+			item 1 DelHeat.Mov_PalletPipe,
+		}
+	}
+
+	craftRecipe OpenPalletHeatingPipes
+	{
+		timedAction = Making,
+		time = 150,
+		category = Heating,
+		Tags = InHandCraft;CanBeDoneInDark,
+		inputs
+		{
+			item 1 [DelHeat.Mov_PalletPipe],
+		}
+		outputs
+		{
+			item 50 DelHeat.Pipe,
+			item 1 Base.Mov_PalletEmpty,
+			item 2 Base.Rope,
+		}
+	}
+
+	craftRecipe CreatePalletColdPipes
+	{
+		timedAction = Making,
+		time = 150,
+		category = Heating,
+		Tags = InHandCraft;CanBeDoneInDark,
+		inputs
+		{
+			item 1 [Base.Mov_PalletEmpty],
+			item 2 [Base.Rope],
+			item 50 [DelHeat.ColdPipe],
+		}
+		outputs
+		{
+			item 1 DelHeat.Mov_PalletColdPipe,
+		}
+	}
+
+	craftRecipe OpenPalletColdPipes
+	{
+		timedAction = Making,
+		time = 150,
+		category = Heating,
+		Tags = InHandCraft;CanBeDoneInDark,
+		inputs
+		{
+			item 1 [DelHeat.Mov_PalletColdPipe],
+		}
+		outputs
+		{
+			item 50 DelHeat.ColdPipe,
+			item 1 Base.Mov_PalletEmpty,
+			item 2 Base.Rope,
+		}
+	}
 }

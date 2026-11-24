@@ -7,5 +7,9 @@
 	"MakeHeatUnit": "Зібрати тепловий вузол",
 	"MakeHeatingPump": "Зібрати насосну станцію",
 	"MakeWaterIntake": "Зібрати комплект водозабору",
-	"MakeBoilerHouse": "Зібрати комплект котельні"
+	"MakeBoilerHouse": "Зібрати комплект котельні",
+	"CreatePalletHeatingPipes": "Укласти труби опалення на піддон",
+	"OpenPalletHeatingPipes": "Розвантажити піддон труб опалення",
+	"CreatePalletColdPipes": "Укласти труби холодної води на піддон",
+	"OpenPalletColdPipes": "Розвантажити піддон труб холодної води"
 }

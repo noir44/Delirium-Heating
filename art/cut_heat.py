@@ -34,6 +34,9 @@ SUPPORT = 43
 TAP = {"N": 44, "W": 45, "S": 46, "E": 47}
 COLD = 48
 COLD_RISER = 64
+# Pallets of 50 pipes: frames by pallet/compose.py, only listed here.
+PALLET = {65: ("DelHeat.Mov_PalletPipe", "Pallet of Heating Pipes"),
+          66: ("DelHeat.Mov_PalletColdPipe", "Pallet of Cold Water Pipes")}
 # One level up is 192 px at 2x.
 LEVEL = 192
 RADIATOR = {"N": 18, "W": 19, "S": 20, "E": 21}
@@ -197,6 +200,9 @@ def tiles_json():
     for mask in range(16):
         add(COLD + mask)
     add(COLD_RISER)
+    for index, (item, name) in PALLET.items():
+        add(index, {"BlocksPlacement": "", "CustomItem": item, "CustomName": name, "IsLow": "",
+                    "IsMoveAble": "", "PickUpWeight": "60", "solidtrans": ""})
     spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 9, "tiles": tiles}
     with open(os.path.join(HERE, "tiles.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(spec, indent=2) + "\n")

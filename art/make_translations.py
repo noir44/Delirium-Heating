@@ -183,6 +183,16 @@ ITEMS = {
     "DelHeat.Pump": ("Pump Station", "Насосная станция", "Насосна станція"),
     "DelHeat.Intake": ("Water Intake Kit", "Комплект водозабора", "Комплект водозабору"),
     "DelHeat.Boiler": ("Boiler House Kit", "Комплект котельной", "Комплект котельні"),
+    "DelHeat.Mov_PalletPipe": ("Pallet of Heating Pipes", "Поддон труб отопления", "Піддон труб опалення"),
+    "DelHeat.Mov_PalletColdPipe": ("Pallet of Cold Water Pipes", "Поддон труб холодной воды",
+                                   "Піддон труб холодної води"),
+}
+
+# Names of the tiles standing on the ground: CustomName with "_" for spaces.
+MOVEABLES = {
+    "Pallet_of_Heating_Pipes": ("Pallet of Heating Pipes", "Поддон труб отопления", "Піддон труб опалення"),
+    "Pallet_of_Cold_Water_Pipes": ("Pallet of Cold Water Pipes", "Поддон труб холодной воды",
+                                   "Піддон труб холодної води"),
 }
 
 RECIPES = {
@@ -195,6 +205,14 @@ RECIPES = {
     "MakeHeatingPump": ("Make a Pump Station", "Собрать насосную станцию", "Зібрати насосну станцію"),
     "MakeWaterIntake": ("Make a Water Intake Kit", "Собрать комплект водозабора", "Зібрати комплект водозабору"),
     "MakeBoilerHouse": ("Make a Boiler House Kit", "Собрать комплект котельной", "Зібрати комплект котельні"),
+    "CreatePalletHeatingPipes": ("Stack Heating Pipes on a Pallet", "Уложить трубы отопления на поддон",
+                                 "Укласти труби опалення на піддон"),
+    "OpenPalletHeatingPipes": ("Unload a Pallet of Heating Pipes", "Разгрузить поддон труб отопления",
+                               "Розвантажити піддон труб опалення"),
+    "CreatePalletColdPipes": ("Stack Cold Water Pipes on a Pallet", "Уложить трубы холодной воды на поддон",
+                              "Укласти труби холодної води на піддон"),
+    "OpenPalletColdPipes": ("Unload a Pallet of Cold Water Pipes", "Разгрузить поддон труб холодной воды",
+                            "Розвантажити піддон труб холодної води"),
 }
 
 HOW = ("Right-click it: Place. A pipe wrench is needed.",
@@ -392,6 +410,7 @@ for i, lang in enumerate(("EN", "RU", "UA")):
         "ItemName.json": {k: v[i] for k, v in ITEMS.items()},
         "Recipes.json": {k: v[i] for k, v in RECIPES.items()},
         "Tooltip.json": {k: v[i] for k, v in TOOLTIPS.items()},
+        "Moveables.json": {k: v[i] for k, v in MOVEABLES.items()},
     }
     for name, data in files.items():
         with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as f:

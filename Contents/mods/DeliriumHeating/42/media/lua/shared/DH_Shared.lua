@@ -95,6 +95,8 @@ DelHeat.SPRITE_SUPPORT = 43
 DelHeat.SPRITE_TAP = { N = 44, W = 45, S = 46, E = 47 }
 DelHeat.SPRITE_COLD = 48
 DelHeat.SPRITE_COLD_RISER = 64
+-- Pallets of 50 pipes: moveable tiles, not a part of the network.
+DelHeat.SPRITE_PALLET = { pipe = 65, coldpipe = 66 }
 -- The four edges of a cell a radiator or a heat unit stands at.
 DelHeat.RADIATOR_FACINGS = { "N", "W", "S", "E" }
 DelHeat.BOILER_FACINGS = { "S", "E" }

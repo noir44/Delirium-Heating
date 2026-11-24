@@ -382,6 +382,32 @@
       "index": 64,
       "png": "frames/delheat_01_64.png",
       "props": {}
+    },
+    {
+      "index": 65,
+      "png": "frames/delheat_01_65.png",
+      "props": {
+        "BlocksPlacement": "",
+        "CustomItem": "DelHeat.Mov_PalletPipe",
+        "CustomName": "Pallet of Heating Pipes",
+        "IsLow": "",
+        "IsMoveAble": "",
+        "PickUpWeight": "60",
+        "solidtrans": ""
+      }
+    },
+    {
+      "index": 66,
+      "png": "frames/delheat_01_66.png",
+      "props": {
+        "BlocksPlacement": "",
+        "CustomItem": "DelHeat.Mov_PalletColdPipe",
+        "CustomName": "Pallet of Cold Water Pipes",
+        "IsLow": "",
+        "IsMoveAble": "",
+        "PickUpWeight": "60",
+        "solidtrans": ""
+      }
     }
   ]
 }

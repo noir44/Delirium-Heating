@@ -7,5 +7,9 @@
 	"MakeHeatUnit": "Make a Heat Unit",
 	"MakeHeatingPump": "Make a Pump Station",
 	"MakeWaterIntake": "Make a Water Intake Kit",
-	"MakeBoilerHouse": "Make a Boiler House Kit"
+	"MakeBoilerHouse": "Make a Boiler House Kit",
+	"CreatePalletHeatingPipes": "Stack Heating Pipes on a Pallet",
+	"OpenPalletHeatingPipes": "Unload a Pallet of Heating Pipes",
+	"CreatePalletColdPipes": "Stack Cold Water Pipes on a Pallet",
+	"OpenPalletColdPipes": "Unload a Pallet of Cold Water Pipes"
 }

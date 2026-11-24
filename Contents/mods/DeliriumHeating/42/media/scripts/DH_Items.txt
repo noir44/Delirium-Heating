@@ -98,4 +98,29 @@ module DelHeat
 		Icon = DelHeatBoiler,
 		Tooltip = Tooltip_DelHeat_Boiler,
 	}
+
+	/*
+	50 pipes on a vanilla pallet, roped down, as the pallets of Delirium-Roads:
+	a moveable TILE (base:moveable + WorldObjectSprite), so "Place item" puts it
+	on the ground as a real object (art/pallet/render_pallets.py + compose.py).
+	*/
+	item Mov_PalletPipe
+	{
+		DisplayName = Pallet of Heating Pipes,
+		DisplayCategory = Material,
+		ItemType = base:moveable,
+		Icon = DelHeatPalletPipe,
+		Weight = 20.0,
+		WorldObjectSprite = delheat_01_65,
+	}
+
+	item Mov_PalletColdPipe
+	{
+		DisplayName = Pallet of Cold Water Pipes,
+		DisplayCategory = Material,
+		ItemType = base:moveable,
+		Icon = DelHeatPalletColdPipe,
+		Weight = 20.0,
+		WorldObjectSprite = delheat_01_66,
+	}
 }

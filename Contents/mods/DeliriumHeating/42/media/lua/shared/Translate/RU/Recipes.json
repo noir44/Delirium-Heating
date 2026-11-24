@@ -7,5 +7,9 @@
 	"MakeHeatUnit": "Собрать тепловой узел",
 	"MakeHeatingPump": "Собрать насосную станцию",
 	"MakeWaterIntake": "Собрать комплект водозабора",
-	"MakeBoilerHouse": "Собрать комплект котельной"
+	"MakeBoilerHouse": "Собрать комплект котельной",
+	"CreatePalletHeatingPipes": "Уложить трубы отопления на поддон",
+	"OpenPalletHeatingPipes": "Разгрузить поддон труб отопления",
+	"CreatePalletColdPipes": "Уложить трубы холодной воды на поддон",
+	"OpenPalletColdPipes": "Разгрузить поддон труб холодной воды"
 }

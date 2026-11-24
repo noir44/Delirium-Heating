@@ -58,6 +58,8 @@ The objects cannot be picked up or broken with a sledgehammer.
 | Water intake kit | Welding 5, Electrical 4 | 6 sheet metal, 6 metal pipes, 4 metal bars, 2 engine parts, 2 rubber hoses, 6 electric wire, 15 scrap electronics, 20 screws, 8 torch uses |
 | Boiler house kit | Welding 7 | 20 sheet metal, 10 metal pipes, 10 metal bars, 60 clay bricks, 20 nuts and bolts, 10 torch uses |
 
+**Pallets of pipes.** 50 heating pipes or 50 cold water pipes go on an empty pallet with 2 ropes (no skill, no mask); unloading gives back the pipes, the pallet and the ropes. A loaded pallet is put on the ground with *Place item* and picked up like any furniture.
+
 ## Sandbox options (page DelHeat)
 
 | Option | Default | Meaning |

@@ -16,7 +16,7 @@ function DH_BuildAction:target()
 end
 
 function DH_BuildAction:isValid()
-	if not DelHeat.hasTool(self.character) then return false end
+	if not self.noTool and not DelHeat.hasTool(self.character) then return false end
 	local x, y = self:target()
 	local dx, dy = x - self.character:getX(), y - self.character:getY()
 	return dx * dx + dy * dy <= (DelHeat.BUILD_REACH + 1) * (DelHeat.BUILD_REACH + 1)
@@ -51,8 +51,9 @@ function DH_BuildAction:getDuration()
 	return self.time
 end
 
-function DH_BuildAction:new(character, command, args, time, spot)
+function DH_BuildAction:new(character, command, args, time, spot, noTool)
 	local o = ISBaseTimedAction.new(self, character)
+	o.noTool = noTool == true
 	o.command = command
 	o.args = args
 	o.spot = spot

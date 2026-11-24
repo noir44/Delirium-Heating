@@ -24,7 +24,7 @@ module DelHeat
 		}
 		outputs
 		{
-			item 3 DelHeat.Pipe,
+			item 2 DelHeat.Pipe,
 		}
 	}
 
@@ -44,7 +44,7 @@ module DelHeat
 		}
 		outputs
 		{
-			item 3 DelHeat.ColdPipe,
+			item 2 DelHeat.ColdPipe,
 		}
 	}
 
@@ -184,6 +184,33 @@ module DelHeat
 		outputs
 		{
 			item 1 DelHeat.Intake,
+		}
+	}
+
+	/* the pipe mill (2x2): with power it makes 4 pipes out of a sheet, by hand 2 */
+	craftRecipe MakePipeMill
+	{
+		timedAction = Welding,
+		time = 800,
+		SkillRequired = MetalWelding:4;Electricity:3,
+		Tags = InHandCraft,
+		category = Heating,
+		xpAward = MetalWelding:60;Electricity:30,
+		inputs
+		{
+			item 10 [Base.SheetMetal],
+			item 6 [Base.MetalPipe],
+			item 8 [Base.MetalBar],
+			item 2 [Base.EngineParts],
+			item 6 [Base.ElectricWire],
+			item 10 [Base.ElectronicsScrap],
+			item 20 [Base.NutsBolts],
+			item 8 [Base.BlowTorch],
+			item 1 tags[base:weldingmask] mode:keep,
+		}
+		outputs
+		{
+			item 1 DelHeat.PipeMill,
 		}
 	}
 

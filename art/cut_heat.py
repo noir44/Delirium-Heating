@@ -41,7 +41,8 @@ PALLET = {65: ("DelHeat.Mov_PalletPipe", "Pallet of Heating Pipes"),
 LEVEL = 192
 RADIATOR = {"N": 18, "W": 19, "S": 20, "E": 21}
 # render name: first index, cells wide, cells deep
-STRUCTURES = {"boiler_S": (22, 3, 2), "boiler_E": (28, 2, 3), "intake": (34, 2, 2)}
+STRUCTURES = {"boiler_S": (22, 3, 2), "boiler_E": (28, 2, 3), "intake": (34, 2, 2),
+              "pipemill_S": (67, 2, 2), "pipemill_E": (71, 2, 2)}
 SOLID = {"solidtrans": "", "BlocksPlacement": ""}
 
 
@@ -203,7 +204,7 @@ def tiles_json():
     for index, (item, name) in PALLET.items():
         add(index, {"BlocksPlacement": "", "CustomItem": item, "CustomName": name, "IsLow": "",
                     "IsMoveAble": "", "PickUpWeight": "60", "solidtrans": ""})
-    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 9, "tiles": tiles}
+    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 10, "tiles": tiles}
     with open(os.path.join(HERE, "tiles.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(spec, indent=2) + "\n")
 
@@ -237,9 +238,10 @@ def main():
     icon(frame(PUMP["E"]), "Pump")
     icon(assemble("intake"), "Intake")
     icon(assemble("boiler_S"), "Boiler")
+    icon(assemble("pipemill_S"), "PipeMill")
 
     net = scene()
-    sheet = Image.new("RGBA", (net.width + 3 * 384, max(net.height, 384)), (74, 96, 58, 255))
+    sheet = Image.new("RGBA", (net.width + len(STRUCTURES) * 384, max(net.height, 384)), (74, 96, 58, 255))
     sheet.alpha_composite(net)
     for i, name in enumerate(STRUCTURES):
         sheet.alpha_composite(assemble(name), (net.width + i * 384, 0))

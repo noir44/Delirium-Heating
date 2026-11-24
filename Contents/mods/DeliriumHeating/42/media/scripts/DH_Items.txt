@@ -89,6 +89,16 @@ module DelHeat
 		Tooltip = Tooltip_DelHeat_Intake,
 	}
 
+	item PipeMill
+	{
+		DisplayName = Pipe Mill Kit,
+		DisplayCategory = Material,
+		ItemType = base:normal,
+		Weight = 35.0,
+		Icon = DelHeatPipeMill,
+		Tooltip = Tooltip_DelHeat_PipeMill,
+	}
+
 	item Boiler
 	{
 		DisplayName = Boiler House Kit,

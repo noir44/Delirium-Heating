@@ -8,6 +8,7 @@
 	"DelHeat.Pump": "Насосная станция",
 	"DelHeat.Intake": "Комплект водозабора",
 	"DelHeat.Boiler": "Комплект котельной",
+	"DelHeat.PipeMill": "Комплект трубного станка",
 	"DelHeat.Mov_PalletPipe": "Поддон труб отопления",
 	"DelHeat.Mov_PalletColdPipe": "Поддон труб холодной воды"
 }

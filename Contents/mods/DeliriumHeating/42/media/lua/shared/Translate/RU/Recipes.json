@@ -8,6 +8,7 @@
 	"MakeHeatingPump": "Собрать насосную станцию",
 	"MakeWaterIntake": "Собрать комплект водозабора",
 	"MakeBoilerHouse": "Собрать комплект котельной",
+	"MakePipeMill": "Собрать комплект трубного станка",
 	"CreatePalletHeatingPipes": "Уложить трубы отопления на поддон",
 	"OpenPalletHeatingPipes": "Разгрузить поддон труб отопления",
 	"CreatePalletColdPipes": "Уложить трубы холодной воды на поддон",

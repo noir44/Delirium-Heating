@@ -2,7 +2,7 @@
   "pack": "delheat",
   "tileset": "delheat_01",
   "columns": 8,
-  "rows": 9,
+  "rows": 10,
   "tiles": [
     {
       "index": 0,
@@ -293,6 +293,70 @@
     {
       "index": 37,
       "png": "frames/delheat_01_37.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 67,
+      "png": "frames/delheat_01_67.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 68,
+      "png": "frames/delheat_01_68.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 69,
+      "png": "frames/delheat_01_69.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 70,
+      "png": "frames/delheat_01_70.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 71,
+      "png": "frames/delheat_01_71.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 72,
+      "png": "frames/delheat_01_72.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 73,
+      "png": "frames/delheat_01_73.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 74,
+      "png": "frames/delheat_01_74.png",
       "props": {
         "solidtrans": "",
         "BlocksPlacement": ""

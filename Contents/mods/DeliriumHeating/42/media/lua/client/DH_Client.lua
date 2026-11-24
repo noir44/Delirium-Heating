@@ -166,6 +166,18 @@ local function tooltip(lines)
 	return tip
 end
 
+-- Power on any loaded cell of the mill node stands for (the server checks
+-- it again when the pipes are made).
+function DelHeat.millPoweredHere(node)
+	for dy = 0, DelHeat.MILL_SIZE.h - 1 do
+		for dx = 0, DelHeat.MILL_SIZE.w - 1 do
+			local square = getCell():getGridSquare(node.x + dx, node.y + dy, node.z)
+			if square and (square:haveElectricity() or square:hasGridPower()) then return true end
+		end
+	end
+	return false
+end
+
 local function number1(value)
 	return tostring(math.floor((tonumber(value) or 0) * 10 + 0.5) / 10)
 end
@@ -209,6 +221,10 @@ local function infoLines(node)
 	if node.kind == INLET then
 		if status.inlets[node.key] then return { GREEN .. getText("IGUI_DelHeat_InletFed") } end
 		return { RED .. getText("IGUI_DelHeat_InletDry") }
+	end
+	if node.kind == DelHeat.MILL then
+		if DelHeat.millPoweredHere(node) then return { GREEN .. getText("IGUI_DelHeat_Works") } end
+		return { RED .. getText("IGUI_DelHeat_MillNoPower") }
 	end
 	if node.kind == DelHeat.TAP then
 		local tap = status.taps[node.key]
@@ -262,13 +278,13 @@ end
 -- ---------------------------------------------------------------------------
 
 DelHeat.TIME = { pipe = 80, radiator = 200, inlet = 250, pump = 300, intake = 500, boiler = 800, support = 150,
-	tap = 250, coldpipe = 80 }
+	tap = 250, coldpipe = 80, mill = 600 }
 -- The parts in the order the menu shows them.
-DelHeat.PARTS = { "pipe", "coldpipe", "support", "radiator", "inlet", "tap", "pump", "intake", "boiler" }
+DelHeat.PARTS = { "pipe", "coldpipe", "support", "radiator", "inlet", "tap", "pump", "intake", "boiler", "mill" }
 
 -- cells: where the work is ({ x, y, z }), best first - the cell built on,
--- or the two ends of a run.
-function DelHeat.act(player, cells, command, args, time)
+-- or the two ends of a run. noTool: work that takes no pipe wrench (the mill).
+function DelHeat.act(player, cells, command, args, time, noTool)
 	if DelHeat.isAdmin(player) then
 		DelHeat.send(command, args)
 		return
@@ -280,7 +296,7 @@ function DelHeat.act(player, cells, command, args, time)
 		if math.abs(cell.z - pz) <= 1 then
 			local stand = getCell():getGridSquare(cell.x, cell.y, pz)
 			if stand and stand:getFloor() and not DelHeat.isWater(stand) and luautils.walkAdj(player, stand, true) then
-				ISTimedActionQueue.add(DH_BuildAction:new(player, command, args, time, cell))
+				ISTimedActionQueue.add(DH_BuildAction:new(player, command, args, time, cell, noTool))
 				return
 			end
 		end
@@ -289,7 +305,7 @@ function DelHeat.act(player, cells, command, args, time)
 	for _, cell in ipairs(cells) do
 		local dx, dy = cell.x + 0.5 - player:getX(), cell.y + 0.5 - player:getY()
 		if math.abs(cell.z - pz) <= 1 and dx * dx + dy * dy <= DelHeat.BUILD_REACH * DelHeat.BUILD_REACH then
-			ISTimedActionQueue.add(DH_BuildAction:new(player, command, args, time, cell))
+			ISTimedActionQueue.add(DH_BuildAction:new(player, command, args, time, cell, noTool))
 			return
 		end
 	end

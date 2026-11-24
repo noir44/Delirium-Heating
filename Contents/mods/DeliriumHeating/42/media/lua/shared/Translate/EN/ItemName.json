@@ -8,6 +8,7 @@
 	"DelHeat.Pump": "Pump Station",
 	"DelHeat.Intake": "Water Intake Kit",
 	"DelHeat.Boiler": "Boiler House Kit",
+	"DelHeat.PipeMill": "Pipe Mill Kit",
 	"DelHeat.Mov_PalletPipe": "Pallet of Heating Pipes",
 	"DelHeat.Mov_PalletColdPipe": "Pallet of Cold Water Pipes"
 }

@@ -30,7 +30,10 @@
 --   41      riser: the pipe going up to the cell above,
 --   43      pipe support: a steel lattice post one level high, only for the look,
 --   44..47  water unit at the north, west, south, east edge of its cell,
---   48..63  cold water pipe by neighbour mask, 64 its riser;
+--   48..63  cold water pipe by neighbour mask, 64 its riser,
+--   65, 66  pallets of 50 heating / cold water pipes (moveable tiles),
+--   67..70  pipe mill with its front to the south, 2 x 2 (dy * 2 + dx),
+--   71..74  pipe mill with its front to the east;
 -- (dx, dy) counted from the structure's north-west cell, its anchor.
 --
 -- Where things join. Every side of a cell either takes no pipe or takes one
@@ -46,9 +49,14 @@
 -- hot pipe joins both on the picture but mixes nothing. Up and down, pipes
 -- join the same way, by the medium of the whole cell.
 --
--- Who builds: an admin anything; any player the radiators; the head and
--- staff of an organization with the heat supply activity (Delirium Economy)
--- the rest - pipes, heat units, pumps, intakes, boiler houses.
+-- Who builds: an admin anything; any player the radiators and the pipe
+-- mill; the head and staff of an organization with the heat supply activity
+-- (Delirium Economy) the rest - pipes, heat units, pumps, intakes, boiler
+-- houses.
+--
+-- The pipe mill (2x2) is no part of the network: a workshop machine that,
+-- with power, makes MILL_PIPES pipes of either kind out of a sheet of metal
+-- (welding by hand gives 2).
 
 require "DE_Shared"
 
@@ -65,15 +73,17 @@ DelHeat.SUPPORT = "s"
 DelHeat.TAP = "t"
 -- The cold water pipe: from an intake to the boilers and the water units.
 DelHeat.COLD = "c"
+DelHeat.MILL = "m"
 DelHeat.HOT_WATER, DelHeat.COLD_WATER, DelHeat.ANY_WATER = "h", "c", "*"
 
 -- Kind -> the name the commands, the items and the translations use.
-DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe" }
+DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe", m = "mill" }
 -- What a player builds each of, and gets back when it is taken apart.
 DelHeat.ITEM = {
 	pipe = "DelHeat.Pipe", pump = "DelHeat.Pump", inlet = "DelHeat.Inlet",
 	radiator = "DelHeat.Radiator", boiler = "DelHeat.Boiler", intake = "DelHeat.Intake",
 	support = "DelHeat.Support", tap = "DelHeat.WaterUnit", coldpipe = "DelHeat.ColdPipe",
+	mill = "DelHeat.PipeMill",
 }
 -- The tool a player needs on them to build or take apart.
 DelHeat.TOOL = "Base.PipeWrench"
@@ -97,11 +107,19 @@ DelHeat.SPRITE_COLD = 48
 DelHeat.SPRITE_COLD_RISER = 64
 -- Pallets of 50 pipes: moveable tiles, not a part of the network.
 DelHeat.SPRITE_PALLET = { pipe = 65, coldpipe = 66 }
+DelHeat.SPRITE_MILL = { S = 67, E = 71 }
 -- The four edges of a cell a radiator or a heat unit stands at.
 DelHeat.RADIATOR_FACINGS = { "N", "W", "S", "E" }
 DelHeat.BOILER_FACINGS = { "S", "E" }
 DelHeat.BOILER_SIZE = { S = { w = 3, h = 2 }, E = { w = 2, h = 3 } }
 DelHeat.INTAKE_SIZE = { w = 2, h = 2 }
+DelHeat.MILL_SIZE = { w = 2, h = 2 }
+-- Pipe mill: pipes out of one sheet of metal, sheets one run takes at most,
+-- game ticks of work per sheet.
+DelHeat.MILL_SHEET = "Base.SheetMetal"
+DelHeat.MILL_PIPES = 4
+DelHeat.MILL_BATCH = 10
+DelHeat.MILL_TIME = 60
 
 -- Neighbours in the plane, with their bit in a pipe's sprite mask and the
 -- bit of the side that faces back.
@@ -323,6 +341,7 @@ end
 -- Footprint of a boiler (by its facing) or an intake.
 function DelHeat.sizeOf(kind, facing)
 	if kind == DelHeat.INTAKE then return DelHeat.INTAKE_SIZE end
+	if kind == DelHeat.MILL then return DelHeat.MILL_SIZE end
 	return DelHeat.BOILER_SIZE[facing] or DelHeat.BOILER_SIZE.S
 end
 
@@ -366,6 +385,10 @@ function DelHeat.intakeSprite(dx, dy)
 	return DelHeat.TILESET .. tostring(DelHeat.SPRITE_INTAKE + dy * DelHeat.INTAKE_SIZE.w + dx)
 end
 
+function DelHeat.millSprite(facing, dx, dy)
+	return DelHeat.TILESET .. tostring((DelHeat.SPRITE_MILL[facing] or DelHeat.SPRITE_MILL.S) + dy * DelHeat.MILL_SIZE.w + dx)
+end
+
 -- Sprite name -> { kind, facing, dx, dy, pipe = true for the pipe sprites };
 -- nil when it is not ours.
 function DelHeat.parseSprite(name)
@@ -394,6 +417,13 @@ function DelHeat.parseSprite(name)
 		if index >= first and index < first + size.w * size.h then
 			local cell = index - first
 			return { kind = DelHeat.BOILER, facing = facing, dx = cell % size.w, dy = math.floor(cell / size.w) }
+		end
+	end
+	for facing, first in pairs(DelHeat.SPRITE_MILL) do
+		local w = DelHeat.MILL_SIZE.w
+		if index >= first and index < first + w * DelHeat.MILL_SIZE.h then
+			local cell = index - first
+			return { kind = DelHeat.MILL, facing = facing, dx = cell % w, dy = math.floor(cell / w) }
 		end
 	end
 	local size = DelHeat.INTAKE_SIZE
@@ -428,6 +458,7 @@ end
 function DelHeat.anchorOf(name, facing, x, y)
 	if name == "boiler" then return x - 1, y - 1, DelHeat.sizeOf(DelHeat.BOILER, facing) end
 	if name == "intake" then return x - 1, y - 1, DelHeat.INTAKE_SIZE end
+	if name == "mill" then return x - 1, y - 1, DelHeat.MILL_SIZE end
 	return x, y, { w = 1, h = 1 }
 end
 
@@ -482,10 +513,10 @@ function DelHeat.isAdmin(player)
 	return DelShops.hasAdminRights(player)
 end
 
--- Parts by their name in DelHeat.ITEM: a radiator is anybody's to put in
--- their rooms, the rest is the network and takes a heat supply company.
+-- Parts by their name in DelHeat.ITEM: a radiator and a pipe mill are
+-- anybody's, the rest is the network and takes a heat supply company.
 function DelHeat.needsService(name)
-	return name ~= "radiator"
+	return name ~= "radiator" and name ~= "mill"
 end
 
 -- Head or staff of an organization with the heat supply activity. Admin

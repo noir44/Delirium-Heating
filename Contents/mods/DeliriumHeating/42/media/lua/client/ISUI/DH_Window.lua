@@ -95,6 +95,12 @@ function DH_Window:createChildren()
 		button.index = i
 		self.fuelBtns[i] = button
 	end
+	self.millBtns = {}
+	for _, name in ipairs({ "pipe", "coldpipe" }) do
+		local button = self:addButton("", DH_Window.onMill)
+		button.pipe = name
+		table.insert(self.millBtns, button)
+	end
 	self.removeBtn = self:addButton(getText("IGUI_DelHeat_Dismantle"), DH_Window.onRemove)
 	self:refresh()
 end
@@ -257,6 +263,37 @@ function DH_Window:intake(d, y)
 	return y
 end
 
+-- The pipe mill: power, the sheets the player carries, a button per pipe.
+function DH_Window:mill(d, y)
+	if d.powered then
+		y = self:addLine(y, getText("IGUI_DelHeat_Works"), GREEN)
+	else
+		y = self:addLine(y, getText("IGUI_DelHeat_MillNoPower"), RED)
+	end
+	y = self:addLine(y, getText("IGUI_DelHeat_MillRate", tostring(DelHeat.MILL_PIPES)))
+	local have = DelHeat.countOf(self.player, DelHeat.MILL_SHEET)
+	local sheets = math.min(have, DelHeat.MILL_BATCH)
+	y = self:addLine(y, getText("IGUI_DelHeat_MillSheets", tostring(have), tostring(DelHeat.MILL_BATCH)),
+		have > 0 and WHITE or RED)
+	local why
+	if not d.powered then
+		why = getText("IGUI_DelHeat_MillNoPower")
+	elseif sheets < 1 then
+		why = getText("IGUI_DelHeat_MillNoSheets")
+	end
+	y = y + 4
+	for _, button in ipairs(self.millBtns) do
+		retitle(button, getText("IGUI_DelHeat_MillMake_" .. button.pipe, tostring(sheets * DelHeat.MILL_PIPES),
+			tostring(sheets)))
+		place(button, PAD, y, true)
+		enable(button, why)
+		button.sheets = sheets
+		y = y + BUTTON_HGT + 4
+	end
+	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
+	return y
+end
+
 function DH_Window:pump(d, y)
 	if d.works then
 		y = self:addLine(y, getText("IGUI_DelHeat_Works"), GREEN)
@@ -335,6 +372,9 @@ function DH_Window:refresh()
 	for _, button in ipairs(self.fuelBtns) do
 		place(button, 0, 0, false)
 	end
+	for _, button in ipairs(self.millBtns) do
+		place(button, 0, 0, false)
+	end
 
 	if not d then
 		y = self:addLine(y, getText("IGUI_DelHeat_NoData"), GREY)
@@ -353,6 +393,8 @@ function DH_Window:refresh()
 		y = self:radiator(d, y)
 	elseif kind == DelHeat.TAP then
 		y = self:tap(d, y)
+	elseif kind == DelHeat.MILL then
+		y = self:mill(d, y)
 	elseif kind == DelHeat.SUPPORT then
 		y = self:addLine(y, getText("IGUI_DelHeat_SupportInfo"), GREY)
 	else
@@ -436,6 +478,16 @@ function DH_Window:onLoadAll()
 	if self.fuelAll and #self.fuelAll > 0 then
 		DelHeat.loadFuel(self.player, self.node, self.square, self.fuelAll)
 	end
+end
+
+-- Walks up to the mill and works it: no pipe wrench needed.
+function DH_Window:onMill(button)
+	local sheets = button.sheets or 0
+	if sheets < 1 then return end
+	local at = self:coords()
+	local args = { x = at.x, y = at.y, z = at.z, kind = button.pipe, count = sheets }
+	DelHeat.act(self.player, { { x = at.x, y = at.y, z = at.z } }, "mill", args,
+		DelHeat.MILL_TIME * (sheets + 1), true)
 end
 
 function DH_Window:onRemove()

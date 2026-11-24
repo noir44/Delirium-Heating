@@ -8,9 +8,10 @@
 -- world save, together with the objects and the items, so there is no file
 -- of our own.
 --   nodes   = { ["x,y,z"] = "p" | "u" | "i" | "r" | "b" | "w" }
---   cells   = { [boiler or intake cell] = its anchor }
+--   cells   = { [boiler, intake or mill cell] = its anchor }
 --   boilers = { [anchor] = { facing, fuel, water, temp, on, by } }
 --   intakes = { [anchor] = { powered, by } }
+--   mills   = { [anchor] = { facing, by } }   pipe mills, no part of the network
 --   rads    = { [cell] = facing }
 --   inlets  = { [cell] = facing }
 --   pumps   = { [cell] = true | false }   has power, as last seen
@@ -30,7 +31,7 @@ require "DH_Shared"
 local MODULE = DelHeat.MODULE
 local PIPE, PUMP, INLET = DelHeat.PIPE, DelHeat.PUMP, DelHeat.INLET
 local RADIATOR, BOILER, INTAKE = DelHeat.RADIATOR, DelHeat.BOILER, DelHeat.INTAKE
-local SUPPORT, TAP, COLD = DelHeat.SUPPORT, DelHeat.TAP, DelHeat.COLD
+local SUPPORT, TAP, COLD, MILL = DelHeat.SUPPORT, DelHeat.TAP, DelHeat.COLD, DelHeat.MILL
 local HOT_WATER, COLD_WATER = DelHeat.HOT_WATER, DelHeat.COLD_WATER
 
 local Commands = {}
@@ -58,7 +59,7 @@ end
 
 local function state()
 	local s = ModData.getOrCreate(DelHeat.STATE_KEY)
-	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps" }) do
+	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills" }) do
 		if type(s[name]) ~= "table" then s[name] = {} end
 	end
 	return s
@@ -432,6 +433,13 @@ local function wantedSprites(s, x, y, z)
 		if not boiler then return {} end
 		return { DelHeat.boilerSprite(boiler.facing, x - ax, y - ay) }
 	end
+	if kind == MILL then
+		local anchor = s.cells[key]
+		local mill = anchor and s.mills[anchor]
+		if not mill then return {} end
+		local ax, ay = DelHeat.unkey(anchor)
+		return { DelHeat.millSprite(mill.facing, x - ax, y - ay) }
+	end
 	if kind == RADIATOR then return { DelHeat.radiatorSprite(s.rads[key]) } end
 	if kind == SUPPORT then return { DelHeat.supportSprite() } end
 	local list = {}
@@ -560,9 +568,9 @@ function Commands.place(player, args)
 	if not who then return end
 	local s = state()
 
-	local structure = name == "boiler" or name == "intake"
+	local structure = name == "boiler" or name == "intake" or name == "mill"
 	local facing, size, cells
-	if name == "boiler" then
+	if name == "boiler" or name == "mill" then
 		facing = oneOf(DelHeat.BOILER_FACINGS, args.facing)
 		if not facing then return end
 	elseif name == "radiator" or name == "inlet" or name == "tap" then
@@ -604,6 +612,8 @@ function Commands.place(player, args)
 		s.boilers[key] = { facing = facing, fuel = 0, water = 0, temp = ambient(), on = false, by = player:getUsername() }
 	elseif name == "intake" then
 		s.intakes[key] = { powered = hasPower(getCell():getGridSquare(x, y, z)), by = player:getUsername() }
+	elseif name == "mill" then
+		s.mills[key] = { facing = facing, by = player:getUsername() }
 	end
 	for _, cell in ipairs(cells) do
 		local ckey = DelHeat.key(cell.x, cell.y, cell.z)
@@ -611,6 +621,8 @@ function Commands.place(player, args)
 			s.nodes[ckey], s.cells[ckey] = BOILER, key
 		elseif name == "intake" then
 			s.nodes[ckey], s.cells[ckey] = INTAKE, key
+		elseif name == "mill" then
+			s.nodes[ckey], s.cells[ckey] = MILL, key
 		elseif name == "pump" then
 			s.nodes[ckey] = PUMP
 			s.pumps[ckey] = hasPower(getCell():getGridSquare(x, y, z))
@@ -746,13 +758,15 @@ function Commands.remove(player, args)
 		size = DelHeat.sizeOf(BOILER, s.boilers[anchor].facing)
 	elseif anchor and s.intakes[anchor] then
 		size = DelHeat.sizeOf(INTAKE)
+	elseif anchor and s.mills[anchor] then
+		size = DelHeat.sizeOf(MILL)
 	else
 		-- Sprites without a record (the state rolled back without them): the
 		-- admin clears them, nothing is given back.
 		local node = DelHeat.nodeAt(square)
 		if not kind and (not node or who ~= "admin") then return end
 		anchor = nil
-		if not kind and (node.kind == BOILER or node.kind == INTAKE) then
+		if not kind and (node.kind == BOILER or node.kind == INTAKE or node.kind == MILL) then
 			anchor, size = node.key, DelHeat.sizeOf(node.kind, node.facing)
 		end
 	end
@@ -772,6 +786,7 @@ function Commands.remove(player, args)
 	if anchor then
 		s.boilers[anchor] = nil
 		s.intakes[anchor] = nil
+		s.mills[anchor] = nil
 	end
 	for _, cell in ipairs(cells) do
 		local ckey = DelHeat.key(cell.x, cell.y, cell.z)
@@ -789,6 +804,44 @@ function Commands.remove(player, args)
 	changed(s)
 	notify(player, "IGUI_DelHeat_Removed")
 	log(string.format("Removed: %s (%s) %s at %s", player:getUsername(), who, tostring(kind), key))
+end
+
+-- ---------------------------------------------------------------------------
+-- The pipe mill
+-- ---------------------------------------------------------------------------
+
+-- Power on any loaded cell of the mill anchored there.
+local function millPowered(anchor)
+	local x, y, z = DelHeat.unkey(anchor)
+	if not x then return false end
+	for _, cell in ipairs(structCells(x, y, z, DelHeat.MILL_SIZE)) do
+		local square = getCell():getGridSquare(cell.x, cell.y, cell.z)
+		if square and hasPower(square) then return true end
+	end
+	return false
+end
+
+-- { x, y, z (any cell of the mill), kind = "pipe" | "coldpipe", count }:
+-- turns up to count (at most MILL_BATCH) of the player's sheets of metal into
+-- MILL_PIPES pipes each. Anybody may use a mill; it wants power and the
+-- player by it.
+function Commands.mill(player, args)
+	local x, y, z = coords(args)
+	if not x then return end
+	local name = args.kind == "coldpipe" and "coldpipe" or "pipe"
+	local s = state()
+	local anchor = s.cells[DelHeat.key(x, y, z)]
+	if not anchor or not s.mills[anchor] then return end
+	local ax, ay, az = DelHeat.unkey(anchor)
+	if not near(player, ax, ay, az, DelHeat.MILL_SIZE) then return notify(player, "IGUI_DelHeat_ComeCloser") end
+	if not millPowered(anchor) then return notify(player, "IGUI_DelHeat_MillNoPower") end
+	local want = math.max(1, math.min(DelHeat.MILL_BATCH, math.floor(tonumber(args.count) or 1)))
+	local sheets = takeItems(player, DelHeat.MILL_SHEET, want)
+	if sheets < 1 then return notify(player, "IGUI_DelHeat_MillNoSheets") end
+	local pipes = sheets * DelHeat.MILL_PIPES
+	giveItems(player, DelHeat.ITEM[name], pipes)
+	notify(player, "IGUI_DelHeat_MillMade", tostring(pipes), tostring(sheets))
+	log(string.format("Mill: %s made %d %s out of %d sheets at %s", player:getUsername(), pipes, name, sheets, anchor))
 end
 
 -- ---------------------------------------------------------------------------
@@ -835,6 +888,7 @@ end
 --   a pipe, a pump or a heat unit (nil when it does not get there), and by kind:
 --   boiler:   facing, fuel, water (litres), temp, on, load, supply, by
 --   intake:   works, boilers (its water arrives at), by
+--   mill:     facing, powered, by
 --   pump:     works
 --   inlet:    fed, temp (of the hottest water reaching it), rads (in its radius)
 --   radiator: fed (a heat unit with hot water in range), temp, level
@@ -865,6 +919,14 @@ function Commands.info(player, args)
 			out.works = intakeWorks(intake, needsPower)
 			out.boilers = n.reached[anchor] or 0
 			out.by = intake.by
+		end
+	elseif kind == MILL then
+		local anchor = s.cells[key]
+		local mill = anchor and s.mills[anchor]
+		out.key = anchor or key
+		if mill then
+			out.facing, out.by = mill.facing, mill.by
+			out.powered = millPowered(anchor)
 		end
 	elseif kind == RADIATOR then
 		out.fed = n.feeds[key] ~= nil

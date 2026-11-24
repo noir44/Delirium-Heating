@@ -13,6 +13,7 @@ District heating for a world without grid power: one boiler house heats a whole 
 - **Water unit**: the heat unit's twin for cold water. Stands at a wall of a house on a pipe the intake's water reaches. It keeps a tank (200 l) that the intake's water fills at the intake's rate, and every 10 game minutes tops up the sinks, toilets, baths and showers within 10 cells of it (three floors up and down) - nothing has to be plumbed. Clean water by default; sandbox `TapClean` off gives the river's water as it is, to be boiled - only to a fixture with a tank of its own: the ordinary sinks and toilets of the map keep their water as a reserve that the game always gives clean. A fixture a player has carried and set down is plumbed by the unit (it no longer needs a barrel); one plumbed to a barrel upstairs is left to its barrel; while the mains water is still on, nothing needs it. An ordinary fixture holds what its sprite says (baths 100 l), or 20 l.
 - **Radiators** stand in the rooms, at any of the four walls. A working one warms the air around it the way a vanilla fireplace does (an `IsoHeatSource`): walls and closed doors stop the heat. They start to warm at 30 degrees of water and give full heat at 80.
 - **Where things join.** A pipe joins the pipes of its own kind around it on all four sides, up and down too. A **pump station** carries its own length of pipe and joins only at its two ends, either kind: it is put into a line, turned along it; a pump turned across a line cuts it, and a pump between a cold and a heating pipe passes no water from one to the other. A **boiler house** has two outlets on the corner cell by its tank: the bluish-grey one takes the cold water pipe, the other gives the hot water to the heating pipe (front to the south: cold from the south, hot to the east; front to the east: cold from the east, hot to the north). A **water intake** takes a cold water pipe at the bluish-grey pipe end coming out of the south face of its pad, on its south-east cell. A heat unit stands on a heating pipe, a water unit on a cold water pipe. A pipe lying against any other cell of them joins nothing, neither on the picture nor for the water.
+- **Pipe mill** (2x2 cells): a workshop machine, no part of the network. With electricity (a generator or the grid) it makes 4 pipes of either kind out of a sheet of metal, up to 10 sheets a run, with no torch, mask or skill; welding by hand gives 2. Anybody may build it and work it, from its window.
 - **Pipe support**: a steel lattice post one level high, to stand on the ground under a pipe laid a level up. Only for the look - a pipe hangs without it too - and it does not block the way.
 - Fuel: an idle boiler burns 1 unit a game hour, plus 0.05 for every radiator it feeds; a log is 6 units, the furnace holds 500.
 
@@ -28,7 +29,7 @@ A part is put down with a **placement cursor**: right-click the part in the inve
 Who builds:
 
 - **Players** craft the parts (crafting tab *Heating*, welding) and need a **pipe wrench** on them. Placing takes the part and a little time; taking a thing apart gives the part back. Nothing can be built or taken apart in somebody else's safehouse. Sandbox `PlayersBuild` turns this off.
-- **Radiators** are anybody's to put in and take out. **Everything else** - pipes, heat units, pump stations, water intakes, boiler houses - is built and taken apart only by the head and staff of an organization with the **Heat supply** activity. An admin ticks it in the organization window of Delirium Economy, the same way as *Road repair* of Delirium Roads. Other players see those parts greyed out in the menu with the reason. Lighting a boiler and loading fuel stay open to everyone.
+- **Radiators** and the **pipe mill** are anybody's to put in and take out. **Everything else** - pipes, heat units, pump stations, water intakes, boiler houses - is built and taken apart only by the head and staff of an organization with the **Heat supply** activity. An admin ticks it in the organization window of Delirium Economy, the same way as *Road repair* of Delirium Roads. Other players see those parts greyed out in the menu with the reason. Lighting a boiler and loading fuel stay open to everyone.
 - **Admins** build for free and at once, and can fill a boiler with fuel or water.
 
 ## Windows
@@ -39,6 +40,7 @@ Right-click a thing of the heating and pick its name: its window opens (the menu
 - **Water intake**: working or without power, how many boiler houses its water reaches, its output and reach.
 - **Pump station**: working or without power, how far it sends the water, whether the boiler's and the intake's water get to it.
 - **Heat unit**: whether hot water reaches it and how hot it is, its radius, radiators in the radius.
+- **Pipe mill**: working or without power, the sheet metal you carry, *Make heating pipes* and *Make cold water pipes* (a run takes up to 10 sheets; no pipe wrench needed).
 - **Water unit**: whether the intake's water reaches it, a tank bar, clean or river water, its radius, the plumbing in the radius and how many of those take water.
 - **Radiator**: a heat bar, the water temperature, the air temperature at it, how far the heat spreads.
 - **Pipe**: whether the boiler's and the intake's water get here and how many cells further they would go.
@@ -48,14 +50,15 @@ The objects cannot be picked up or broken with a sledgehammer.
 
 | Recipe | Skill | Ingredients (plus a welding mask) |
 |---|---|---|
-| 3 heating pipes | Welding 2 | 1 sheet metal, 1 torch use |
-| 3 cold water pipes | Welding 2 | 1 sheet metal, 1 torch use |
+| 2 heating pipes | Welding 2 | 1 sheet metal, 1 torch use |
+| 2 cold water pipes | Welding 2 | 1 sheet metal, 1 torch use |
 | Pipe support | Welding 2 | 4 metal bars, 1 torch use |
 | Radiator | Welding 2 | 4 small sheet metal, 2 metal pipes, 2 torch uses |
 | Heat unit | Welding 3 | 2 sheet metal, 4 metal pipes, 6 nuts and bolts, 3 torch uses |
 | Water unit | Welding 3 | 2 sheet metal, 4 metal pipes, 6 nuts and bolts, a rubber hose, 3 torch uses |
 | Pump station | Welding 4, Electrical 3 | 2 sheet metal, 2 metal pipes, 2 metal bars, engine parts, 4 electric wire, 10 scrap electronics, 10 screws, 4 torch uses |
 | Water intake kit | Welding 5, Electrical 4 | 6 sheet metal, 6 metal pipes, 4 metal bars, 2 engine parts, 2 rubber hoses, 6 electric wire, 15 scrap electronics, 20 screws, 8 torch uses |
+| Pipe mill kit | Welding 4, Electrical 3 | 10 sheet metal, 6 metal pipes, 8 metal bars, 2 engine parts, 6 electric wire, 10 scrap electronics, 20 nuts and bolts, 8 torch uses |
 | Boiler house kit | Welding 7 | 20 sheet metal, 10 metal pipes, 10 metal bars, 60 clay bricks, 20 nuts and bolts, 10 torch uses |
 
 **Pallets of pipes.** 50 heating pipes or 50 cold water pipes go on an empty pallet with 2 ropes (no skill, no mask); unloading gives back the pipes, the pallet and the ropes. A loaded pallet is put on the ground with *Place item* and picked up like any furniture.

@@ -12,6 +12,7 @@
 --   boilers = { [anchor] = { facing, fuel, water, temp, on, by } }
 --   intakes = { [anchor] = { powered, by } }
 --   mills   = { [anchor] = { facing, by } }   pipe mills, no part of the network
+--   panels  = { [cell] = { facing, by } }      house power panels (prototype)
 --   rads    = { [cell] = facing }
 --   inlets  = { [cell] = facing }
 --   pumps   = { [cell] = true | false }   has power, as last seen
@@ -32,9 +33,12 @@ local MODULE = DelHeat.MODULE
 local PIPE, PUMP, INLET = DelHeat.PIPE, DelHeat.PUMP, DelHeat.INLET
 local RADIATOR, BOILER, INTAKE = DelHeat.RADIATOR, DelHeat.BOILER, DelHeat.INTAKE
 local SUPPORT, TAP, COLD, MILL = DelHeat.SUPPORT, DelHeat.TAP, DelHeat.COLD, DelHeat.MILL
+local PANEL = DelHeat.PANEL
 local HOT_WATER, COLD_WATER = DelHeat.HOT_WATER, DelHeat.COLD_WATER
 
 local Commands = {}
+-- House power panels, defined further down.
+local panelGenerator, keepPanel, dropPanel
 
 -- Worked out from the state, not saved; rebuilt whenever the network or a
 -- pump's power changes.
@@ -59,7 +63,7 @@ end
 
 local function state()
 	local s = ModData.getOrCreate(DelHeat.STATE_KEY)
-	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills" }) do
+	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills", "panels" }) do
 		if type(s[name]) ~= "table" then s[name] = {} end
 	end
 	return s
@@ -440,6 +444,8 @@ local function wantedSprites(s, x, y, z)
 		local ax, ay = DelHeat.unkey(anchor)
 		return { DelHeat.millSprite(mill.facing, x - ax, y - ay) }
 	end
+	-- A panel is a generator object of its own, never redrawn here.
+	if kind == PANEL then return {} end
 	if kind == RADIATOR then return { DelHeat.radiatorSprite(s.rads[key]) } end
 	if kind == SUPPORT then return { DelHeat.supportSprite() } end
 	local list = {}
@@ -473,7 +479,8 @@ local function ourObjects(square)
 		local object = objects:get(i)
 		local sprite = object:getSprite()
 		local name = sprite and sprite:getName()
-		if DelHeat.parseSprite(name) then table.insert(out, { object = object, name = name }) end
+		local info = DelHeat.parseSprite(name)
+		if info and info.kind ~= PANEL then table.insert(out, { object = object, name = name }) end
 	end
 	return out
 end
@@ -573,7 +580,7 @@ function Commands.place(player, args)
 	if name == "boiler" or name == "mill" then
 		facing = oneOf(DelHeat.BOILER_FACINGS, args.facing)
 		if not facing then return end
-	elseif name == "radiator" or name == "inlet" or name == "tap" then
+	elseif name == "radiator" or name == "inlet" or name == "tap" or name == "panel" then
 		facing = oneOf(DelHeat.RADIATOR_FACINGS, args.facing) or "N"
 	elseif name == "pump" then
 		facing = oneOf(DelHeat.PUMP_FACINGS, args.facing) or "E"
@@ -588,7 +595,8 @@ function Commands.place(player, args)
 	for _, cell in ipairs(cells) do
 		local square = squareAt(cell.x, cell.y, cell.z, DelHeat.isPipeName(name))
 		local why
-		if DelHeat.isPipeName(name) or name == "radiator" or name == "inlet" or name == "support" or name == "tap" then
+		if DelHeat.isPipeName(name) or name == "radiator" or name == "inlet" or name == "support" or name == "tap"
+			or name == "panel" then
 			why = blockedThin(s, square, cell.x, cell.y, cell.z, name)
 		else
 			why = blockedSolid(s, square, cell.x, cell.y, cell.z)
@@ -599,6 +607,8 @@ function Commands.place(player, args)
 			why = "IGUI_DelHeat_Occupied"
 		end
 		if not why and who == "player" and foreign(player, square) then why = "IGUI_DelHeat_Safehouse" end
+		-- A generator on an inside square poisons the building.
+		if not why and name == "panel" and not square:has(IsoFlagType.exterior) then why = "IGUI_DelHeat_PanelOutside" end
 		if why then return notify(player, why) end
 	end
 	if who == "player" then
@@ -638,6 +648,9 @@ function Commands.place(player, args)
 			s.rads[ckey] = facing
 		elseif name == "support" then
 			s.nodes[ckey] = SUPPORT
+		elseif name == "panel" then
+			s.nodes[ckey] = PANEL
+			s.panels[ckey] = { facing = facing, by = player:getUsername() }
 		elseif name == "coldpipe" then
 			s.nodes[ckey] = COLD
 		else
@@ -645,6 +658,7 @@ function Commands.place(player, args)
 		end
 	end
 	redrawAround(s, cells)
+	if name == "panel" then keepPanel(s, key) end
 	changed(s)
 	notify(player, "IGUI_DelHeat_Placed")
 	log(string.format("Placed: %s (%s) %s at %s", player:getUsername(), who, name, key))
@@ -788,6 +802,8 @@ function Commands.remove(player, args)
 		s.intakes[anchor] = nil
 		s.mills[anchor] = nil
 	end
+	local onSquare = DelHeat.nodeAt(square)
+	if kind == PANEL or (not kind and onSquare and onSquare.kind == PANEL) then dropPanel(square) end
 	for _, cell in ipairs(cells) do
 		local ckey = DelHeat.key(cell.x, cell.y, cell.z)
 		s.nodes[ckey] = nil
@@ -797,6 +813,7 @@ function Commands.remove(player, args)
 		s.taps[ckey] = nil
 		s.pumps[ckey] = nil
 		s.pumpFacing[ckey] = nil
+		s.panels[ckey] = nil
 	end
 	local itemType = kind and DelHeat.ITEM[DelHeat.NAME[kind] or ""]
 	if who == "player" and itemType then giveItems(player, itemType, 1) end
@@ -804,6 +821,69 @@ function Commands.remove(player, args)
 	changed(s)
 	notify(player, "IGUI_DelHeat_Removed")
 	log(string.format("Removed: %s (%s) %s at %s", player:getUsername(), who, tostring(kind), key))
+end
+
+-- ---------------------------------------------------------------------------
+-- House power panels (prototype): a vanilla generator kept full and on
+-- ---------------------------------------------------------------------------
+
+-- The generator object of the panel on this square, or nil.
+function panelGenerator(square)
+	if not square then return nil end
+	local objects = square:getObjects()
+	for i = 0, objects:size() - 1 do
+		local object = objects:get(i)
+		if instanceof(object, "IsoGenerator") and DelHeat.isPanelObject(object) then return object end
+	end
+	return nil
+end
+
+-- Makes the panel's generator if it is missing (placed now, or lost with a
+-- rollback), then tops it up: fuel to the brim, condition 100, connected,
+-- switched on. Nothing while the square is not loaded.
+function keepPanel(s, key)
+	local panel = s.panels[key]
+	local x, y, z = DelHeat.unkey(key)
+	local square = panel and x and getCell():getGridSquare(x, y, z)
+	if not square then return end
+	local gen = panelGenerator(square)
+	if not gen then
+		local item = instanceItem(DelHeat.PANEL_GEN .. tostring(panel.facing or "N"))
+		if not item then
+			log("Panel: no generator item for " .. tostring(panel.facing))
+			return
+		end
+		item:setCondition(100)
+		-- The constructor adds the object to the square and sends it out.
+		gen = IsoGenerator.new(item, getCell(), square)
+		log("Panel: generator made at " .. key)
+	end
+	local touched = false
+	if not gen:isConnected() then
+		gen:setConnected(true)
+		touched = true
+	end
+	if gen:getCondition() < 100 then
+		gen:setCondition(100)
+		touched = true
+	end
+	if gen:getFuel() < gen:getMaxFuel() * 0.9 then
+		gen:setFuel(gen:getMaxFuel())
+		touched = true
+	end
+	if not gen:isActivated() then
+		gen:setActivated(true)
+		touched = true
+	end
+	if touched then gen:sync() end
+end
+
+-- Switches the panel's generator off and takes it away.
+function dropPanel(square)
+	local gen = panelGenerator(square)
+	if not gen then return end
+	gen:setActivated(false)
+	square:transmitRemoveItemFromSquare(gen)
 end
 
 -- ---------------------------------------------------------------------------
@@ -920,6 +1000,13 @@ function Commands.info(player, args)
 			out.boilers = n.reached[anchor] or 0
 			out.by = intake.by
 		end
+	elseif kind == PANEL then
+		local panel = s.panels[key]
+		local gen = panelGenerator(getCell():getGridSquare(x, y, z))
+		out.by = panel and panel.by
+		out.on = gen ~= nil and gen:isActivated()
+		out.range = math.floor(tonumber(SandboxVars.GeneratorTileRange) or 20)
+		out.floors = math.floor(tonumber(SandboxVars.GeneratorVerticalPowerRange) or 3)
 	elseif kind == MILL then
 		local anchor = s.cells[key]
 		local mill = anchor and s.mills[anchor]
@@ -1197,6 +1284,9 @@ local function everyTenMinutes()
 				dirty = true
 			end
 		end
+	end
+	for key, _ in pairs(s.panels) do
+		keepPanel(s, key)
 	end
 	for key, intake in pairs(s.intakes) do
 		any = true

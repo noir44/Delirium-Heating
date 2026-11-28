@@ -222,6 +222,11 @@ local function infoLines(node)
 		if status.inlets[node.key] then return { GREEN .. getText("IGUI_DelHeat_InletFed") } end
 		return { RED .. getText("IGUI_DelHeat_InletDry") }
 	end
+	if node.kind == DelHeat.PANEL then
+		local square = getCell():getGridSquare(node.x, node.y, node.z)
+		if square and (square:haveElectricity() or square:hasGridPower()) then return { GREEN .. getText("IGUI_DelHeat_Works") } end
+		return { RED .. getText("IGUI_DelHeat_PanelOff") }
+	end
 	if node.kind == DelHeat.MILL then
 		if DelHeat.millPoweredHere(node) then return { GREEN .. getText("IGUI_DelHeat_Works") } end
 		return { RED .. getText("IGUI_DelHeat_MillNoPower") }
@@ -278,9 +283,9 @@ end
 -- ---------------------------------------------------------------------------
 
 DelHeat.TIME = { pipe = 80, radiator = 200, inlet = 250, pump = 300, intake = 500, boiler = 800, support = 150,
-	tap = 250, coldpipe = 80, mill = 600 }
+	tap = 250, coldpipe = 80, mill = 600, panel = 200 }
 -- The parts in the order the menu shows them.
-DelHeat.PARTS = { "pipe", "coldpipe", "support", "radiator", "inlet", "tap", "pump", "intake", "boiler", "mill" }
+DelHeat.PARTS = { "pipe", "coldpipe", "support", "radiator", "inlet", "tap", "pump", "intake", "boiler", "mill", "panel" }
 
 -- cells: where the work is ({ x, y, z }), best first - the cell built on,
 -- or the two ends of a run. noTool: work that takes no pipe wrench (the mill).

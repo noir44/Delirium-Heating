@@ -116,6 +116,8 @@ def materials():
     M["red"] = mottled("Red", (0.42, 0.11, 0.08), (0.24, 0.13, 0.09), 8.0, 0.55, 0.3, 0.62)
     M["concrete"] = mottled("Concrete", (0.46, 0.45, 0.42), (0.36, 0.35, 0.33), 7.0, 0.95, 0.0)
     M["white"] = paint("White", (0.85, 0.85, 0.82), 0.4)
+    M["panel"] = mottled("Panel", (0.44, 0.46, 0.45), (0.36, 0.30, 0.24), 12.0, 0.55, 0.35, 0.62)
+    M["glass"] = paint("Glass", (0.20, 0.24, 0.26), 0.15)
     M["brick"] = brick("Brick")
 
 
@@ -318,6 +320,22 @@ def build_inlet(degrees, body="green", valve="red", paint="steel"):
     for x in (0.40, 0.60):
         cyl((x, y, 0.92), (x, y, 1.02), 0.02, M["steel"], 12)
         cyl((x, y, 1.02), (x, y, 1.04), 0.075, M[valve], 24)
+    transform(turn_about((0.5, -0.5, 0), degrees))
+
+
+def build_panel(degrees):
+    # House power panel: a grey steel box on the outside of a wall, at the
+    # north edge of its cell (turned for the other three walls): a meter
+    # window, a handle, a conduit going up the wall for the line from above.
+    y = -0.07
+    box(0.30, 0.70, y - 0.06, -0.005, 0.50, 1.10, M["panel"])
+    box(0.32, 0.68, y - 0.068, y - 0.06, 0.52, 1.08, M["steel"])
+    box(0.40, 0.60, y - 0.072, y - 0.068, 0.86, 0.98, M["glass"])
+    box(0.62, 0.645, y - 0.08, y - 0.068, 0.70, 0.82, M["dark"])
+    box(0.34, 0.66, y - 0.064, y - 0.06, 0.60, 0.62, M["dark"])
+    cyl((0.50, -0.03, 1.10), (0.50, -0.03, 1.75), 0.025, M["panel"], 12)
+    for z in (1.30, 1.60):
+        box(0.47, 0.53, -0.06, -0.005, z, z + 0.03, M["dark"])
     transform(turn_about((0.5, -0.5, 0), degrees))
 
 
@@ -603,6 +621,8 @@ for mask in range(16):
     shoot("coldpipe_%d" % mask, lambda: build_pipe(mask, "cold"), 256, 96)
 shoot("coldriser", lambda: build_riser("cold"), 256, 96)
 shoot("support", build_support, 256, 96)
+for facing, degrees in (("N", 0), ("W", 90), ("S", 180), ("E", 270)):
+    shoot("panel_" + facing, lambda: build_panel(degrees), 256, 96)
 for facing, degrees in (("N", 0), ("W", 90), ("S", 180), ("E", 270)):
     shoot("radiator_" + facing, lambda: build_radiator(degrees), 256, 96)
     shoot("inlet_" + facing, lambda: build_inlet(degrees), 256, 96)

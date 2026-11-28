@@ -263,6 +263,19 @@ function DH_Window:intake(d, y)
 	return y
 end
 
+-- House power panel (prototype): on or off, how far it powers the house.
+function DH_Window:panel(d, y)
+	if d.on then
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelOn"), GREEN)
+	else
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelOff"), RED)
+	end
+	y = self:addLine(y, getText("IGUI_DelHeat_PanelRange", tostring(d.range or 20), tostring(d.floors or 3)))
+	y = self:addLine(y, getText("IGUI_DelHeat_PanelPrototype"), GREY)
+	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
+	return y
+end
+
 -- The pipe mill: power, the sheets the player carries, a button per pipe.
 function DH_Window:mill(d, y)
 	if d.powered then
@@ -395,6 +408,8 @@ function DH_Window:refresh()
 		y = self:tap(d, y)
 	elseif kind == DelHeat.MILL then
 		y = self:mill(d, y)
+	elseif kind == DelHeat.PANEL then
+		y = self:panel(d, y)
 	elseif kind == DelHeat.SUPPORT then
 		y = self:addLine(y, getText("IGUI_DelHeat_SupportInfo"), GREY)
 	else

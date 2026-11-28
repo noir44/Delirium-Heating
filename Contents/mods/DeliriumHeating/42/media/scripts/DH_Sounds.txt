@@ -1,0 +1,57 @@
+module DelHeat
+{
+	/*
+	The house power panel is a vanilla IsoGenerator under the hood. Its sounds
+	are named by the tile property GeneratorSound = DelHeatPanel plus Loop,
+	Starting, Stopping (IsoGenerator.getSoundPrefix): a quiet mains hum and a
+	switch click instead of an engine.
+	*/
+	sound DelHeatPanelLoop
+	{
+		category = Object,
+		loop = true,
+		is3D = true,
+		clip
+		{
+			file = media/sound/DelHeatPanelHum.ogg,
+			distanceMax = 6,
+			volume = 0.25,
+		}
+	}
+
+	sound DelHeatPanelStarting
+	{
+		category = Object,
+		is3D = true,
+		clip
+		{
+			file = media/sound/DelHeatPanelClick.ogg,
+			distanceMax = 10,
+			volume = 0.6,
+		}
+	}
+
+	sound DelHeatPanelStopping
+	{
+		category = Object,
+		is3D = true,
+		clip
+		{
+			file = media/sound/DelHeatPanelClick.ogg,
+			distanceMax = 10,
+			volume = 0.6,
+		}
+	}
+
+	sound DelHeatPanelBackfire
+	{
+		category = Object,
+		is3D = true,
+		clip
+		{
+			file = media/sound/DelHeatPanelClick.ogg,
+			distanceMax = 10,
+			volume = 0.6,
+		}
+	}
+}

@@ -35,6 +35,9 @@ TAP = {"N": 44, "W": 45, "S": 46, "E": 47}
 COLD = 48
 COLD_RISER = 64
 # Pallets of 50 pipes: frames by pallet/compose.py, only listed here.
+# House power panel at the four walls; GeneratorSound gives its generator
+# object our quiet hum instead of an engine (IsoGenerator.getSoundPrefix).
+PANEL = {"N": 75, "W": 76, "S": 77, "E": 78}
 PALLET = {65: ("DelHeat.Mov_PalletPipe", "Pallet of Heating Pipes"),
           66: ("DelHeat.Mov_PalletColdPipe", "Pallet of Cold Water Pipes")}
 # One level up is 192 px at 2x.
@@ -201,6 +204,8 @@ def tiles_json():
     for mask in range(16):
         add(COLD + mask)
     add(COLD_RISER)
+    for index in PANEL.values():
+        add(index, {"GeneratorSound": "DelHeatPanel"})
     for index, (item, name) in PALLET.items():
         add(index, {"BlocksPlacement": "", "CustomItem": item, "CustomName": name, "IsLow": "",
                     "IsMoveAble": "", "PickUpWeight": "60", "solidtrans": ""})
@@ -225,6 +230,8 @@ def main():
         single("inlet_" + facing, index)
     for facing, index in TAP.items():
         single("tap_" + facing, index)
+    for facing, index in PANEL.items():
+        single("panel_" + facing, index)
     for name in STRUCTURES:
         structure(name)
     tiles_json()
@@ -239,6 +246,7 @@ def main():
     icon(assemble("intake"), "Intake")
     icon(assemble("boiler_S"), "Boiler")
     icon(assemble("pipemill_S"), "PipeMill")
+    icon(frame(PANEL["S"]), "PowerPanel")
 
     net = scene()
     sheet = Image.new("RGBA", (net.width + len(STRUCTURES) * 384, max(net.height, 384)), (74, 96, 58, 255))

@@ -30,6 +30,7 @@ local FACINGS = {
 	radiator = { "W", "N", "E", "S" },
 	inlet = { "W", "N", "E", "S" },
 	tap = { "W", "N", "E", "S" },
+	panel = { "W", "N", "E", "S" },
 	pump = { "E", "S", "E", "S" },
 	boiler = { "E", "S", "E", "S" },
 	mill = { "E", "S", "E", "S" },
@@ -124,6 +125,7 @@ function DH_Cursor:spriteAt(facing, dx, dy)
 	if kind == "boiler" then return DelHeat.boilerSprite(facing, dx, dy) end
 	if kind == "intake" then return DelHeat.intakeSprite(dx, dy) end
 	if kind == "mill" then return DelHeat.millSprite(facing, dx, dy) end
+	if kind == "panel" then return DelHeat.panelSprite(facing) end
 	if kind == "support" then return DelHeat.supportSprite() end
 	return DelHeat.pipeSprite(0, self.medium)
 end
@@ -226,6 +228,11 @@ function DH_Cursor:why(square)
 			key = cellWhy(getCell():getGridSquare(ax + dx, ay + dy, z), self.solid, dx, dy)
 			if key then return getText(key) end
 		end
+	end
+	-- A panel is a generator: on an inside square it would poison the house.
+	if self.kind == "panel" then
+		local square = getCell():getGridSquare(ax, ay, z)
+		if square and not square:has(IsoFlagType.exterior) then return getText("IGUI_DelHeat_PanelOutside") end
 	end
 	if self.kind == "intake" and not self.admin and not waterNear(ax, ay, z, size) then
 		return getText("IGUI_DelHeat_NeedWater")

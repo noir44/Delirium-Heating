@@ -1,4 +1,6 @@
-# Delirium Heating
+# Delirium Utilities (was Delirium Heating)
+
+The mod id stays `DelHeat`; only the shown name changed (2026-11-28), saves are not touched.
 
 Build 42 mod for the Delirium server. Requires **Delirium Economy** (and through it Delirium Shops).
 
@@ -14,6 +16,7 @@ District heating for a world without grid power: one boiler house heats a whole 
 - **Radiators** stand in the rooms, at any of the four walls. A working one warms the air around it the way a vanilla fireplace does (an `IsoHeatSource`): walls and closed doors stop the heat. They start to warm at 30 degrees of water and give full heat at 80.
 - **Where things join.** A pipe joins the pipes of its own kind around it on all four sides, up and down too. A **pump station** carries its own length of pipe and joins only at its two ends, either kind: it is put into a line, turned along it; a pump turned across a line cuts it, and a pump between a cold and a heating pipe passes no water from one to the other. A **boiler house** has two outlets on the corner cell by its tank: the bluish-grey one takes the cold water pipe, the other gives the hot water to the heating pipe (front to the south: cold from the south, hot to the east; front to the east: cold from the east, hot to the north). A **water intake** takes a cold water pipe at the bluish-grey pipe end coming out of the south face of its pad, on its south-east cell. A heat unit stands on a heating pipe, a water unit on a cold water pipe. A pipe lying against any other cell of them joins nothing, neither on the picture nor for the water.
 - **Pipe mill** (2x2 cells): a workshop machine, no part of the network. With electricity (a generator or the grid) it makes 4 pipes of either kind out of a sheet of metal, up to 10 sheets a run, with no torch, mask or skill; welding by hand gives 2. Anybody may build it and work it, from its window.
+- **House power panel** (test version, admins only): goes on the **outside** of a house wall and powers the house the way a vanilla generator does - everything within `GeneratorTileRange` cells (20) and `GeneratorVerticalPowerRange` floors (3) - with no fuel, a quiet hum instead of an engine and no noise for the zombies. Under the hood it is a vanilla generator the server keeps full and switched on; vanilla's generator actions (take, switch, plug, fix, refuel) do nothing on it. Power lines, poles and the power station are to come.
 - **Pipe support**: a steel lattice post one level high, to stand on the ground under a pipe laid a level up. Only for the look - a pipe hangs without it too - and it does not block the way.
 - Fuel: an idle boiler burns 1 unit a game hour, plus 0.05 for every radiator it feeds; a log is 6 units, the furnace holds 500.
 

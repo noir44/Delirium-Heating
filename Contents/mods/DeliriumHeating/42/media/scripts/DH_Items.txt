@@ -133,4 +133,92 @@ module DelHeat
 		Weight = 20.0,
 		WorldObjectSprite = delheat_01_66,
 	}
+
+	/* House power panel (prototype, admin only for now): placed on the
+	   outside of a house wall. */
+	item PowerPanel
+	{
+		DisplayName = House Power Panel,
+		DisplayCategory = Material,
+		ItemType = base:normal,
+		Weight = 6.0,
+		Icon = DelHeatPowerPanel,
+		Tooltip = Tooltip_DelHeat_PowerPanel,
+	}
+
+	/* What the server builds the panel of: the vanilla generator object takes
+	   its sprite from WorldObjectSprite and its noise for the zombies from
+	   SoundRadius / SoundVolume (0 would fall back to 20, so 1). Never given
+	   to a player. */
+	item PanelGen_N
+	{
+		DisplayName = House Power Panel,
+		DisplayCategory = Electronics,
+		ItemType = base:normal,
+		Weight = 6.0,
+		Icon = DelHeatPowerPanel,
+		ConditionMax = 100,
+		ConditionLowerChanceOneIn = 1000000,
+		Tags = base:generator,
+		WorldObjectSprite = delheat_01_75,
+		SoundRadius = 1,
+		SoundVolume = 1,
+	}
+
+	/* What the server builds the panel of: the vanilla generator object takes
+	   its sprite from WorldObjectSprite and its noise for the zombies from
+	   SoundRadius / SoundVolume (0 would fall back to 20, so 1). Never given
+	   to a player. */
+	item PanelGen_W
+	{
+		DisplayName = House Power Panel,
+		DisplayCategory = Electronics,
+		ItemType = base:normal,
+		Weight = 6.0,
+		Icon = DelHeatPowerPanel,
+		ConditionMax = 100,
+		ConditionLowerChanceOneIn = 1000000,
+		Tags = base:generator,
+		WorldObjectSprite = delheat_01_76,
+		SoundRadius = 1,
+		SoundVolume = 1,
+	}
+
+	/* What the server builds the panel of: the vanilla generator object takes
+	   its sprite from WorldObjectSprite and its noise for the zombies from
+	   SoundRadius / SoundVolume (0 would fall back to 20, so 1). Never given
+	   to a player. */
+	item PanelGen_S
+	{
+		DisplayName = House Power Panel,
+		DisplayCategory = Electronics,
+		ItemType = base:normal,
+		Weight = 6.0,
+		Icon = DelHeatPowerPanel,
+		ConditionMax = 100,
+		ConditionLowerChanceOneIn = 1000000,
+		Tags = base:generator,
+		WorldObjectSprite = delheat_01_77,
+		SoundRadius = 1,
+		SoundVolume = 1,
+	}
+
+	/* What the server builds the panel of: the vanilla generator object takes
+	   its sprite from WorldObjectSprite and its noise for the zombies from
+	   SoundRadius / SoundVolume (0 would fall back to 20, so 1). Never given
+	   to a player. */
+	item PanelGen_E
+	{
+		DisplayName = House Power Panel,
+		DisplayCategory = Electronics,
+		ItemType = base:normal,
+		Weight = 6.0,
+		Icon = DelHeatPowerPanel,
+		ConditionMax = 100,
+		ConditionLowerChanceOneIn = 1000000,
+		Tags = base:generator,
+		WorldObjectSprite = delheat_01_78,
+		SoundRadius = 1,
+		SoundVolume = 1,
+	}
 }

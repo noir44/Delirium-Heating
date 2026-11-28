@@ -33,7 +33,8 @@
 --   48..63  cold water pipe by neighbour mask, 64 its riser,
 --   65, 66  pallets of 50 heating / cold water pipes (moveable tiles),
 --   67..70  pipe mill with its front to the south, 2 x 2 (dy * 2 + dx),
---   71..74  pipe mill with its front to the east;
+--   71..74  pipe mill with its front to the east,
+--   75..78  house power panel at the north, west, south, east edge of its cell;
 -- (dx, dy) counted from the structure's north-west cell, its anchor.
 --
 -- Where things join. Every side of a cell either takes no pipe or takes one
@@ -53,6 +54,12 @@
 -- mill; the head and staff of an organization with the heat supply activity
 -- (Delirium Economy) the rest - pipes, heat units, pumps, intakes, boiler
 -- houses.
+--
+-- The house power panel (prototype, 2026-11-28) is a vanilla IsoGenerator
+-- built from a hidden item (DelHeat.PanelGen_<facing>): it powers the house
+-- around it the way a generator does (GeneratorTileRange, three floors), and
+-- the server keeps it full and switched on. It stands outside: a generator
+-- on an inside square makes the building toxic (IsoGenerator.update).
 --
 -- The pipe mill (2x2) is no part of the network: a workshop machine that,
 -- with power, makes MILL_PIPES pipes of either kind out of a sheet of metal
@@ -74,16 +81,17 @@ DelHeat.TAP = "t"
 -- The cold water pipe: from an intake to the boilers and the water units.
 DelHeat.COLD = "c"
 DelHeat.MILL = "m"
+DelHeat.PANEL = "e"
 DelHeat.HOT_WATER, DelHeat.COLD_WATER, DelHeat.ANY_WATER = "h", "c", "*"
 
 -- Kind -> the name the commands, the items and the translations use.
-DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe", m = "mill" }
+DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe", m = "mill", e = "panel" }
 -- What a player builds each of, and gets back when it is taken apart.
 DelHeat.ITEM = {
 	pipe = "DelHeat.Pipe", pump = "DelHeat.Pump", inlet = "DelHeat.Inlet",
 	radiator = "DelHeat.Radiator", boiler = "DelHeat.Boiler", intake = "DelHeat.Intake",
 	support = "DelHeat.Support", tap = "DelHeat.WaterUnit", coldpipe = "DelHeat.ColdPipe",
-	mill = "DelHeat.PipeMill",
+	mill = "DelHeat.PipeMill", panel = "DelHeat.PowerPanel",
 }
 -- The tool a player needs on them to build or take apart.
 DelHeat.TOOL = "Base.PipeWrench"
@@ -108,6 +116,9 @@ DelHeat.SPRITE_COLD_RISER = 64
 -- Pallets of 50 pipes: moveable tiles, not a part of the network.
 DelHeat.SPRITE_PALLET = { pipe = 65, coldpipe = 66 }
 DelHeat.SPRITE_MILL = { S = 67, E = 71 }
+DelHeat.SPRITE_PANEL = { N = 75, W = 76, S = 77, E = 78 }
+-- The hidden generator item of a panel at this edge.
+DelHeat.PANEL_GEN = "DelHeat.PanelGen_"
 -- The four edges of a cell a radiator or a heat unit stands at.
 DelHeat.RADIATOR_FACINGS = { "N", "W", "S", "E" }
 DelHeat.BOILER_FACINGS = { "S", "E" }
@@ -385,6 +396,10 @@ function DelHeat.intakeSprite(dx, dy)
 	return DelHeat.TILESET .. tostring(DelHeat.SPRITE_INTAKE + dy * DelHeat.INTAKE_SIZE.w + dx)
 end
 
+function DelHeat.panelSprite(facing)
+	return DelHeat.TILESET .. tostring(DelHeat.SPRITE_PANEL[facing] or DelHeat.SPRITE_PANEL.N)
+end
+
 function DelHeat.millSprite(facing, dx, dy)
 	return DelHeat.TILESET .. tostring((DelHeat.SPRITE_MILL[facing] or DelHeat.SPRITE_MILL.S) + dy * DelHeat.MILL_SIZE.w + dx)
 end
@@ -405,6 +420,9 @@ function DelHeat.parseSprite(name)
 	end
 	for facing, sprite in pairs(DelHeat.SPRITE_INLET) do
 		if index == sprite then return { kind = DelHeat.INLET, facing = facing } end
+	end
+	for facing, sprite in pairs(DelHeat.SPRITE_PANEL) do
+		if index == sprite then return { kind = DelHeat.PANEL, facing = facing } end
 	end
 	for facing, sprite in pairs(DelHeat.SPRITE_TAP) do
 		if index == sprite then return { kind = DelHeat.TAP, facing = facing } end
@@ -432,6 +450,14 @@ function DelHeat.parseSprite(name)
 		return { kind = DelHeat.INTAKE, dx = cell % size.w, dy = math.floor(cell / size.w) }
 	end
 	return nil
+end
+
+-- The world object is the generator of a house power panel.
+function DelHeat.isPanelObject(object)
+	if not object or not object.getSprite then return false end
+	local sprite = object:getSprite()
+	local info = DelHeat.parseSprite(sprite and sprite:getName())
+	return info ~= nil and info.kind == DelHeat.PANEL
 end
 
 -- What stands on this square, read off its sprites:

@@ -1,9 +1,9 @@
-name=Delirium Heating
+name=Delirium Utilities
 poster=poster.png
 pack=delheat
 tiledef=delheat 1919
 id=DelHeat
 require=\DelEcon
-description=District heating. A water intake by a river feeds a boiler house (2x3) that burns wood, coal, propane or petrol; pipes on the ground carry the hot water, pump stations push it further, a heat unit at a house feeds the radiators around it, and they warm the rooms like a fireplace does. Radiators are anybody's to put in; the network is built by the staff of a heat supply organization (Delirium Economy) or by an admin. Requires Delirium Economy. Build 42.
+description=Utilities: district heating, cold water, electricity (in progress). District heating. A water intake by a river feeds a boiler house (2x3) that burns wood, coal, propane or petrol; pipes on the ground carry the hot water, pump stations push it further, a heat unit at a house feeds the radiators around it, and they warm the rooms like a fireplace does. Radiators are anybody's to put in; the network is built by the staff of a heat supply organization (Delirium Economy) or by an admin. Water units top up the plumbing of the houses from the intake's water; a pipe mill makes pipes. Requires Delirium Economy. Build 42.
 tags=Build 42
 versionMin=42.13

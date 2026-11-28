@@ -9,6 +9,11 @@
 	"DelHeat.Intake": "Water Intake Kit",
 	"DelHeat.Boiler": "Boiler House Kit",
 	"DelHeat.PipeMill": "Pipe Mill Kit",
+	"DelHeat.PowerPanel": "House Power Panel",
+	"DelHeat.PanelGen_N": "House Power Panel",
+	"DelHeat.PanelGen_W": "House Power Panel",
+	"DelHeat.PanelGen_S": "House Power Panel",
+	"DelHeat.PanelGen_E": "House Power Panel",
 	"DelHeat.Mov_PalletPipe": "Pallet of Heating Pipes",
 	"DelHeat.Mov_PalletColdPipe": "Pallet of Cold Water Pipes"
 }

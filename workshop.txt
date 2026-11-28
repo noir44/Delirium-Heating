@@ -1,6 +1,6 @@
 version=1
 id=3840358007
-title=Delirium Heating
-description=District heating: a fuel-burning boiler house, pipes, pump stations and radiators that warm the rooms. Build 42.
+title=Delirium Utilities
+description=Utilities: district heating (boiler houses, pipes, pump stations, radiators), cold water to the houses, and electricity (in progress). Build 42.
 tags=Build 42
 visibility=public

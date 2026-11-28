@@ -9,6 +9,11 @@
 	"DelHeat.Intake": "Комплект водозабора",
 	"DelHeat.Boiler": "Комплект котельной",
 	"DelHeat.PipeMill": "Комплект трубного станка",
+	"DelHeat.PowerPanel": "Домовой щиток",
+	"DelHeat.PanelGen_N": "Домовой щиток",
+	"DelHeat.PanelGen_W": "Домовой щиток",
+	"DelHeat.PanelGen_S": "Домовой щиток",
+	"DelHeat.PanelGen_E": "Домовой щиток",
 	"DelHeat.Mov_PalletPipe": "Поддон труб отопления",
 	"DelHeat.Mov_PalletColdPipe": "Поддон труб холодной воды"
 }

@@ -448,6 +448,34 @@
       "props": {}
     },
     {
+      "index": 75,
+      "png": "frames/delheat_01_75.png",
+      "props": {
+        "GeneratorSound": "DelHeatPanel"
+      }
+    },
+    {
+      "index": 76,
+      "png": "frames/delheat_01_76.png",
+      "props": {
+        "GeneratorSound": "DelHeatPanel"
+      }
+    },
+    {
+      "index": 77,
+      "png": "frames/delheat_01_77.png",
+      "props": {
+        "GeneratorSound": "DelHeatPanel"
+      }
+    },
+    {
+      "index": 78,
+      "png": "frames/delheat_01_78.png",
+      "props": {
+        "GeneratorSound": "DelHeatPanel"
+      }
+    },
+    {
       "index": 65,
       "png": "frames/delheat_01_65.png",
       "props": {

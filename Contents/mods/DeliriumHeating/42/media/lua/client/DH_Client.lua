@@ -365,6 +365,11 @@ local function buildMenu(context, player, admin)
 		if why then disable(option, why) end
 	end
 	if unpipe then sub:addOption(getText("IGUI_DelHeat_RemovePipes"), player, startCursor, "unpipe") end
+	-- Test tool: the squares with electricity around the admin.
+	if admin and DH_PowerView then
+		sub:addOption(getText(DH_PowerView.isOn() and "IGUI_DelHeat_PowerViewHide" or "IGUI_DelHeat_PowerViewShow"),
+			player, DH_PowerView.toggle)
+	end
 end
 
 local function onFill(playerNum, context, worldobjects, test)

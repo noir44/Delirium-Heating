@@ -32,7 +32,7 @@ end
 --            pumps = { [cell] = works }, intakes = { [anchor] = works },
 --            inlets = { [cell] = true }, taps = { [cell] = { fed, water } } }
 local levels = {}
-local status = { boilers = {}, pumps = {}, intakes = {}, inlets = {}, taps = {}, turbines = {} }
+local status = { boilers = {}, pumps = {}, intakes = {}, inlets = {}, taps = {}, turbines = {}, stores = {} }
 local received = false
 
 local function request()
@@ -133,7 +133,7 @@ end
 -- asks for its thing again.
 function Replies.status(args)
 	status = {}
-	for _, name in ipairs({ "boilers", "pumps", "intakes", "inlets", "taps", "turbines" }) do
+	for _, name in ipairs({ "boilers", "pumps", "intakes", "inlets", "taps", "turbines", "stores" }) do
 		status[name] = type(args[name]) == "table" and args[name] or {}
 	end
 	DH_Window.ask()
@@ -219,6 +219,11 @@ end
 -- nil for a plain pipe.
 local function infoLines(node)
 	if node.kind == BOILER then return boilerLines(status.boilers[node.key]) end
+	if node.kind == DelHeat.STORE then
+		local store = status.stores[node.key]
+		if not store then return nil end
+		return { getText("IGUI_DelHeat_StoreFuel", number1(store.fuel or 0), tostring(DelHeat.storeCapacity())) }
+	end
 	if node.kind == DelHeat.TURBINE then
 		local turbine = status.turbines[node.key]
 		if not turbine then return nil end
@@ -267,15 +272,16 @@ end
 -- ---------------------------------------------------------------------------
 
 -- { { name, ids = {...}, units }, ... } by item type, and all ids.
-function DelHeat.fuelGroups(player)
+-- accept: the fuel classes the thing takes (DelHeat.fuelAccept), nil: all.
+function DelHeat.fuelGroups(player, accept)
 	local fuelTable = DelHeat.fuelTable()
 	local items = player:getInventory():getAllEvalRecurse(function(item)
-		return DelHeat.fuelValue(item, fuelTable) ~= nil
+		return DelHeat.fuelValue(item, fuelTable, accept) ~= nil
 	end)
 	local groups, byType, all = {}, {}, {}
 	for i = 0, items:size() - 1 do
 		local item = items:get(i)
-		local units = DelHeat.fuelValue(item, fuelTable)
+		local units = DelHeat.fuelValue(item, fuelTable, accept)
 		local fullType = item:getFullType()
 		local group = byType[fullType]
 		if not group then
@@ -304,9 +310,11 @@ end
 -- ---------------------------------------------------------------------------
 
 DelHeat.TIME = { pipe = 80, radiator = 200, inlet = 250, pump = 300, intake = 500, boiler = 800, support = 150,
-	tap = 250, coldpipe = 80, mill = 600, panel = 200, steamboiler = 800, turbine = 800 }
+	tap = 250, coldpipe = 80, mill = 600, panel = 200, steamboiler = 800, turbine = 800,
+	petroltank = 400, gastank = 400, coalfeeder = 400 }
 -- The parts in the order the menu shows them.
-DelHeat.PARTS = { "pipe", "coldpipe", "support", "radiator", "inlet", "tap", "pump", "intake", "boiler", "mill", "panel", "steamboiler", "turbine" }
+DelHeat.PARTS = { "pipe", "coldpipe", "support", "radiator", "inlet", "tap", "pump", "intake", "boiler", "mill", "panel", "steamboiler", "turbine",
+	"petroltank", "gastank", "coalfeeder" }
 
 -- cells: where the work is ({ x, y, z }), best first - the cell built on,
 -- or the two ends of a run. noTool: work that takes no pipe wrench (the mill).

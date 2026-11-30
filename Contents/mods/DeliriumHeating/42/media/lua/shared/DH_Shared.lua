@@ -89,10 +89,14 @@ DelHeat.PANEL = "e"
 -- 5 x 2). Its boiler is a boiler house of another look (boiler.model =
 -- "steam"): the same kind, water, fuel and heat.
 DelHeat.TURBINE = "n"
+-- Fuel stores of the power station's boiler (3 x 2 as a boiler): a petrol
+-- tank, a gas tank, a coal feeder. A store touching a station boiler tops
+-- its furnace up as it burns. store.type = "petrol" | "gas" | "coal".
+DelHeat.STORE = "q"
 DelHeat.HOT_WATER, DelHeat.COLD_WATER, DelHeat.ANY_WATER = "h", "c", "*"
 
 -- Kind -> the name the commands, the items and the translations use.
-DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe", m = "mill", e = "panel", n = "turbine" }
+DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe", m = "mill", e = "panel", n = "turbine", q = "store" }
 -- What a player builds each of, and gets back when it is taken apart.
 DelHeat.ITEM = {
 	pipe = "DelHeat.Pipe", pump = "DelHeat.Pump", inlet = "DelHeat.Inlet",
@@ -100,7 +104,11 @@ DelHeat.ITEM = {
 	support = "DelHeat.Support", tap = "DelHeat.WaterUnit", coldpipe = "DelHeat.ColdPipe",
 	mill = "DelHeat.PipeMill", panel = "DelHeat.PowerPanel",
 	steamboiler = "DelHeat.SteamBoiler", turbine = "DelHeat.TurbineSet",
+	petroltank = "DelHeat.PetrolTank", gastank = "DelHeat.GasTank", coalfeeder = "DelHeat.CoalFeeder",
 }
+-- Fuel stores: part name -> store type and back.
+DelHeat.STORE_TYPES = { petroltank = "petrol", gastank = "gas", coalfeeder = "coal" }
+DelHeat.STORE_NAMES = { petrol = "petroltank", gas = "gastank", coal = "coalfeeder" }
 -- The tool a player needs on them to build or take apart.
 DelHeat.TOOL = "Base.PipeWrench"
 
@@ -225,6 +233,13 @@ DelHeat.SPRITE_PANEL = { N = 75, W = 76, S = 77, E = 78 }
 -- 5 wide x 2 deep (the generator at the east end), "S" 2 x 5 (at the south).
 DelHeat.SPRITE_STEAM_BOILER = { S = 96, E = 102 }
 DelHeat.SPRITE_TURBINE = { E = 108, S = 118 }
+-- Fuel stores, as SPRITE_BOILER (front to the south 3 x 2, to the east 2 x 3).
+DelHeat.SPRITE_STORE = { petrol = { S = 128, E = 134 }, gas = { S = 140, E = 146 }, coal = { S = 152, E = 158 } }
+-- The power station's boiler burns only these (the boiler house anything
+-- in FuelTable).
+DelHeat.STATION_FUELS = { petrol = true, gas = true, coal = true }
+DelHeat.COAL_TYPES = { ["Base.Charcoal"] = true, ["Base.CharcoalCrafted"] = true, ["Base.Coke"] = true }
+DelHeat.GAS_TYPES = { ["Base.PropaneTank"] = true }
 DelHeat.TURBINE_FACINGS = { "E", "S" }
 DelHeat.TURBINE_SIZE = { E = { w = 5, h = 2 }, S = { w = 2, h = 5 } }
 -- A turbine runs on the hot water ("steam") of a working boiler at least
@@ -368,6 +383,8 @@ function DelHeat.burnPerRadiator() return number(sandbox().BurnPerRadiator, 0.05
 -- A running turbine loads its boilers like this many radiators, and every
 -- house panel of its network like PanelLoad more.
 function DelHeat.stationLoad() return number(sandbox().StationLoad, 20, 0) end
+-- Fuel units a petrol tank, a gas tank or a coal feeder holds.
+function DelHeat.storeCapacity() return number(sandbox().StoreCapacity, 2000, 1) end
 function DelHeat.panelLoad() return number(sandbox().PanelLoad, 4, 0) end
 function DelHeat.heatUpPerMinute() return number(sandbox().HeatUpPerMinute, 1, 0.01) end
 function DelHeat.coolDownPerMinute() return number(sandbox().CoolDownPerMinute, 0.25, 0.01) end
@@ -420,11 +437,32 @@ end
 -- Fuel
 -- ---------------------------------------------------------------------------
 
+-- The class of a fuel item: "petrol" (in its container), "gas" (a propane
+-- tank), "coal" (charcoal, coke) or "wood" (everything else in FuelTable).
+function DelHeat.fuelClass(item)
+	local fullType = item:getFullType()
+	if DelHeat.GAS_TYPES[fullType] then return "gas" end
+	if DelHeat.COAL_TYPES[fullType] then return "coal" end
+	local fluid = item:getFluidContainer()
+	if fluid and fluid:contains(Fluid.Petrol) then return "petrol" end
+	return "wood"
+end
+
+-- The fuel classes a thing takes (nil: all): a station boiler petrol, gas
+-- and coal, a store its own.
+function DelHeat.fuelAccept(kind, model)
+	if kind == DelHeat.BOILER and model == "steam" then return DelHeat.STATION_FUELS end
+	if kind == DelHeat.STORE then return { [model or "petrol"] = true } end
+	return nil
+end
+
 -- What the item is worth in the boiler: units, how it is taken
 -- ("item" - the whole item goes, "drain" - a drainable is emptied,
--- "fluid" - petrol is poured out of its container). nil when it is no fuel.
-function DelHeat.fuelValue(item, fuelTable)
+-- "fluid" - petrol is poured out of its container). nil when it is no fuel
+-- (or not of a class in accept).
+function DelHeat.fuelValue(item, fuelTable, accept)
 	if not item then return nil end
+	if accept and not accept[DelHeat.fuelClass(item)] then return nil end
 	local units = (fuelTable or DelHeat.fuelTable())[item:getFullType()]
 	if units then
 		if item:IsDrainable() then
@@ -481,6 +519,7 @@ function DelHeat.sizeOf(kind, facing)
 	if kind == DelHeat.INTAKE then return DelHeat.INTAKE_SIZE end
 	if kind == DelHeat.MILL then return DelHeat.MILL_SIZE end
 	if kind == DelHeat.TURBINE then return DelHeat.TURBINE_SIZE[facing] or DelHeat.TURBINE_SIZE.E end
+	-- A fuel store is as big as a boiler.
 	return DelHeat.BOILER_SIZE[facing] or DelHeat.BOILER_SIZE.S
 end
 
@@ -519,6 +558,12 @@ end
 function DelHeat.boilerSprite(facing, dx, dy, model)
 	local size = DelHeat.sizeOf(DelHeat.BOILER, facing)
 	local first = model == "steam" and DelHeat.SPRITE_STEAM_BOILER or DelHeat.SPRITE_BOILER
+	return DelHeat.TILESET .. tostring((first[facing] or first.S) + dy * size.w + dx)
+end
+
+function DelHeat.storeSprite(storeType, facing, dx, dy)
+	local size = DelHeat.sizeOf(DelHeat.STORE, facing)
+	local first = DelHeat.SPRITE_STORE[storeType] or DelHeat.SPRITE_STORE.petrol
 	return DelHeat.TILESET .. tostring((first[facing] or first.S) + dy * size.w + dx)
 end
 
@@ -579,6 +624,16 @@ function DelHeat.parseSprite(name)
 			return { kind = DelHeat.BOILER, facing = facing, dx = cell % size.w, dy = math.floor(cell / size.w), model = "steam" }
 		end
 	end
+	for storeType, firsts in pairs(DelHeat.SPRITE_STORE) do
+		for facing, first in pairs(firsts) do
+			local size = DelHeat.BOILER_SIZE[facing]
+			if index >= first and index < first + size.w * size.h then
+				local cell = index - first
+				return { kind = DelHeat.STORE, facing = facing, dx = cell % size.w, dy = math.floor(cell / size.w),
+					model = storeType }
+			end
+		end
+	end
 	for facing, first in pairs(DelHeat.SPRITE_TURBINE) do
 		local size = DelHeat.TURBINE_SIZE[facing]
 		if index >= first and index < first + size.w * size.h then
@@ -631,6 +686,7 @@ end
 -- boiler is a boiler of another name.
 function DelHeat.nodeName(node)
 	if node.kind == DelHeat.BOILER and node.model == "steam" then return "steamboiler" end
+	if node.kind == DelHeat.STORE then return DelHeat.STORE_NAMES[node.model] or "petroltank" end
 	return DelHeat.NAME[node.kind]
 end
 
@@ -638,7 +694,9 @@ end
 -- A boiler and an intake are clicked on the cell next to the anchor's
 -- south-east: the middle of a boiler's front, the near corner of an intake.
 function DelHeat.anchorOf(name, facing, x, y)
-	if name == "boiler" or name == "steamboiler" then return x - 1, y - 1, DelHeat.sizeOf(DelHeat.BOILER, facing) end
+	if name == "boiler" or name == "steamboiler" or DelHeat.STORE_TYPES[name] then
+		return x - 1, y - 1, DelHeat.sizeOf(DelHeat.BOILER, facing)
+	end
 	if name == "turbine" then
 		local size = DelHeat.sizeOf(DelHeat.TURBINE, facing)
 		return x - math.floor(size.w / 2), y - math.floor(size.h / 2), size
@@ -709,7 +767,9 @@ end
 -- station and the house panel are the power supply company's.
 function DelHeat.activityOf(name)
 	if not DelHeat.needsService(name) then return nil end
-	if name == "steamboiler" or name == "turbine" or name == "panel" then return DelHeat.POWER_ACTIVITY end
+	if name == "steamboiler" or name == "turbine" or name == "panel" or DelHeat.STORE_TYPES[name] then
+		return DelHeat.POWER_ACTIVITY
+	end
 	return DelHeat.ACTIVITY
 end
 

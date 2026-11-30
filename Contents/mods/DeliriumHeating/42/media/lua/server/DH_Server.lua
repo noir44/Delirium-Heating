@@ -33,7 +33,7 @@ local MODULE = DelHeat.MODULE
 local PIPE, PUMP, INLET = DelHeat.PIPE, DelHeat.PUMP, DelHeat.INLET
 local RADIATOR, BOILER, INTAKE = DelHeat.RADIATOR, DelHeat.BOILER, DelHeat.INTAKE
 local SUPPORT, TAP, COLD, MILL = DelHeat.SUPPORT, DelHeat.TAP, DelHeat.COLD, DelHeat.MILL
-local PANEL, TURBINE = DelHeat.PANEL, DelHeat.TURBINE
+local PANEL, TURBINE, STORE = DelHeat.PANEL, DelHeat.TURBINE, DelHeat.STORE
 local HOT_WATER, COLD_WATER = DelHeat.HOT_WATER, DelHeat.COLD_WATER
 
 local Commands = {}
@@ -63,7 +63,7 @@ end
 
 local function state()
 	local s = ModData.getOrCreate(DelHeat.STATE_KEY)
-	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills", "panels", "turbines" }) do
+	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills", "panels", "turbines", "stores" }) do
 		if type(s[name]) ~= "table" then s[name] = {} end
 	end
 	return s
@@ -402,6 +402,10 @@ local function statusOf(s)
 			model = boiler.model,
 		}
 	end
+	local stores = {}
+	for key, store in pairs(s.stores) do
+		stores[key] = { type = store.type, fuel = round1(store.fuel) }
+	end
 	local turbines = {}
 	for key, turbine in pairs(s.turbines) do
 		turbines[key] = { running = turbine.running == true, fed = n.turbines[key] ~= nil }
@@ -420,7 +424,7 @@ local function statusOf(s)
 	for key, tap in pairs(s.taps) do
 		taps[key] = { fed = n.water[key] ~= nil, water = math.floor((tonumber(tap.water) or 0) + 0.5) }
 	end
-	return { boilers = boilers, pumps = pumps, intakes = intakes, inlets = inlets, taps = taps, turbines = turbines }
+	return { boilers = boilers, pumps = pumps, intakes = intakes, inlets = inlets, taps = taps, turbines = turbines, stores = stores }
 end
 
 -- To everyone; the heat only when it changed (or forced).
@@ -466,6 +470,13 @@ local function wantedSprites(s, x, y, z)
 		if not turbine then return {} end
 		local ax, ay = DelHeat.unkey(anchor)
 		return { DelHeat.turbineSprite(turbine.facing, x - ax, y - ay) }
+	end
+	if kind == STORE then
+		local anchor = s.cells[key]
+		local store = anchor and s.stores[anchor]
+		if not store then return {} end
+		local ax, ay = DelHeat.unkey(anchor)
+		return { DelHeat.storeSprite(store.type, store.facing, x - ax, y - ay) }
 	end
 	if kind == MILL then
 		local anchor = s.cells[key]
@@ -605,9 +616,11 @@ function Commands.place(player, args)
 	if not who then return end
 	local s = state()
 
+	local storeType = DelHeat.STORE_TYPES[name]
 	local structure = name == "boiler" or name == "steamboiler" or name == "intake" or name == "mill" or name == "turbine"
+		or storeType ~= nil
 	local facing, size, cells
-	if name == "boiler" or name == "steamboiler" or name == "mill" then
+	if name == "boiler" or name == "steamboiler" or name == "mill" or storeType then
 		facing = oneOf(DelHeat.BOILER_FACINGS, args.facing)
 		if not facing then return end
 	elseif name == "turbine" then
@@ -656,6 +669,8 @@ function Commands.place(player, args)
 			model = name == "steamboiler" and "steam" or nil }
 	elseif name == "turbine" then
 		s.turbines[key] = { facing = facing, running = false, by = player:getUsername() }
+	elseif storeType then
+		s.stores[key] = { facing = facing, type = storeType, fuel = 0, by = player:getUsername() }
 	elseif name == "intake" then
 		s.intakes[key] = { powered = hasPower(getCell():getGridSquare(x, y, z)), by = player:getUsername() }
 	elseif name == "mill" then
@@ -667,6 +682,8 @@ function Commands.place(player, args)
 			s.nodes[ckey], s.cells[ckey] = BOILER, key
 		elseif name == "turbine" then
 			s.nodes[ckey], s.cells[ckey] = TURBINE, key
+		elseif storeType then
+			s.nodes[ckey], s.cells[ckey] = STORE, key
 		elseif name == "intake" then
 			s.nodes[ckey], s.cells[ckey] = INTAKE, key
 		elseif name == "mill" then
@@ -815,13 +832,16 @@ function Commands.remove(player, args)
 		size = DelHeat.sizeOf(MILL)
 	elseif anchor and s.turbines[anchor] then
 		size = DelHeat.sizeOf(TURBINE, s.turbines[anchor].facing)
+	elseif anchor and s.stores[anchor] then
+		size = DelHeat.sizeOf(STORE, s.stores[anchor].facing)
 	else
 		-- Sprites without a record (the state rolled back without them): the
 		-- admin clears them, nothing is given back.
 		local node = DelHeat.nodeAt(square)
 		if not kind and (not node or who ~= "admin") then return end
 		anchor = nil
-		if not kind and (node.kind == BOILER or node.kind == INTAKE or node.kind == MILL or node.kind == TURBINE) then
+		if not kind and (node.kind == BOILER or node.kind == INTAKE or node.kind == MILL or node.kind == TURBINE
+			or node.kind == STORE) then
 			anchor, size = node.key, DelHeat.sizeOf(node.kind, node.facing)
 		end
 	end
@@ -841,12 +861,14 @@ function Commands.remove(player, args)
 	-- The item it gives back: the station's boiler is a boiler of its own.
 	local itemName = kind and DelHeat.NAME[kind]
 	if anchor and s.boilers[anchor] and s.boilers[anchor].model == "steam" then itemName = "steamboiler" end
+	if anchor and s.stores[anchor] then itemName = DelHeat.STORE_NAMES[s.stores[anchor].type] end
 	local wasPower = kind == PANEL or kind == TURBINE
 	if anchor then
 		s.boilers[anchor] = nil
 		s.intakes[anchor] = nil
 		s.mills[anchor] = nil
 		s.turbines[anchor] = nil
+		s.stores[anchor] = nil
 	end
 	local onSquare = DelHeat.nodeAt(square)
 	if kind == PANEL or (not kind and onSquare and onSquare.kind == PANEL) then dropPanel(square) end
@@ -986,13 +1008,60 @@ end
 -- Commands: admin
 -- ---------------------------------------------------------------------------
 
+-- What takes fuel under the cell (a boiler or a fuel store), when the
+-- player stands near enough: record, anchor, capacity, the fuel classes it
+-- takes (nil: all).
+local function holderNear(s, player, args)
+	local x, y, z = coords(args)
+	if not x then return nil end
+	local anchor = s.cells[DelHeat.key(x, y, z)]
+	local boiler = anchor and s.boilers[anchor]
+	local store = anchor and s.stores[anchor]
+	local record = boiler or store
+	if not record then return nil end
+	local ax, ay, az = DelHeat.unkey(anchor)
+	if math.floor(player:getZ()) ~= az or DelHeat.distanceTo(ax, ay, DelHeat.sizeOf(BOILER, record.facing),
+		player:getX(), player:getY()) > DelHeat.REACH then
+		notify(player, "IGUI_DelHeat_TooFar")
+		return nil
+	end
+	if store then return store, anchor, DelHeat.storeCapacity(), DelHeat.fuelAccept(STORE, store.type) end
+	return boiler, anchor, DelHeat.fuelCapacity(), DelHeat.fuelAccept(BOILER, boiler.model)
+end
+
+-- The fuel stores touching a boiler (anchor, record): side by side or
+-- corner to corner, on its level.
+local function storesOf(s, anchor, boiler)
+	local bx, by, bz = DelHeat.unkey(anchor)
+	local bsize = DelHeat.sizeOf(BOILER, boiler.facing)
+	local out = {}
+	for skey, store in pairs(s.stores) do
+		local sx, sy, sz = DelHeat.unkey(skey)
+		if sx and sz == bz then
+			local ssize = DelHeat.sizeOf(STORE, store.facing)
+			local gapX = math.max(sx - (bx + bsize.w), bx - (sx + ssize.w))
+			local gapY = math.max(sy - (by + bsize.h), by - (sy + ssize.h))
+			if gapX <= 0 and gapY <= 0 and (gapX == 0 or gapY == 0) then table.insert(out, store) end
+		end
+	end
+	return out
+end
+
 -- { x, y, z (any boiler cell), what = "fuel" | "water" }: to the brim.
 function Commands.fill(player, args)
 	if not DelHeat.isAdmin(player) then return end
 	local x, y, z = coords(args)
 	if not x then return end
 	local s = state()
-	local boiler = s.boilers[s.cells[DelHeat.key(x, y, z)] or ""]
+	local anchor = s.cells[DelHeat.key(x, y, z)] or ""
+	local store = s.stores[anchor]
+	if store then
+		store.fuel = DelHeat.storeCapacity()
+		notify(player, "IGUI_DelHeat_Refuelled", tostring(round1(store.fuel)))
+		pushStatus(s)
+		return
+	end
+	local boiler = s.boilers[anchor]
 	if not boiler then return end
 	if args.what == "water" then
 		boiler.water = DelHeat.waterCapacity()
@@ -1046,6 +1115,14 @@ function Commands.info(player, args)
 		local intake = kind == INTAKE and anchor and s.intakes[anchor]
 		if boiler then
 			out.model = boiler.model
+			if boiler.model == "steam" then
+				local reserve, count = 0, 0
+				for _, store in ipairs(storesOf(s, anchor, boiler)) do
+					reserve = reserve + (tonumber(store.fuel) or 0)
+					count = count + 1
+				end
+				out.reserve, out.stores = round1(reserve), count
+			end
 			out.facing = boiler.facing
 			out.fuel = round1(boiler.fuel)
 			out.litres = math.floor((tonumber(boiler.water) or 0) + 0.5)
@@ -1058,6 +1135,24 @@ function Commands.info(player, args)
 			out.works = intakeWorks(intake, needsPower)
 			out.boilers = n.reached[anchor] or 0
 			out.by = intake.by
+		end
+	elseif kind == STORE then
+		local anchor = s.cells[key]
+		local store = anchor and s.stores[anchor]
+		out.key = anchor or key
+		if store then
+			out.model, out.facing, out.by = store.type, store.facing, store.by
+			out.fuel = round1(store.fuel)
+			out.capacity = DelHeat.storeCapacity()
+			local boilers = 0
+			for bkey, boiler in pairs(s.boilers) do
+				if boiler.model == "steam" then
+					for _, other in ipairs(storesOf(s, bkey, boiler)) do
+						if other == store then boilers = boilers + 1 end
+					end
+				end
+			end
+			out.boilers = boilers
 		end
 	elseif kind == TURBINE then
 		local anchor = s.cells[key]
@@ -1156,9 +1251,8 @@ end
 -- the furnace until it is full.
 function Commands.load(player, args)
 	local s = state()
-	local boiler, anchor = boilerNear(s, player, args)
+	local boiler, anchor, capacity, accept = holderNear(s, player, args)
 	if not boiler or type(args.ids) ~= "table" then return end
-	local capacity = DelHeat.fuelCapacity()
 	local fuelTable = DelHeat.fuelTable()
 	local inventory = player:getInventory()
 	local added = 0
@@ -1166,7 +1260,7 @@ function Commands.load(player, args)
 		local room = capacity - (boiler.fuel or 0)
 		if room <= 0.01 then break end
 		local item = tonumber(id) and inventory:getItemWithIDRecursiv(tonumber(id))
-		local value, how = DelHeat.fuelValue(item, fuelTable)
+		local value, how = DelHeat.fuelValue(item, fuelTable, accept)
 		if value and how == "item" then
 			if value <= room + 0.01 then
 				local container = item:getContainer() or inventory
@@ -1224,8 +1318,21 @@ local function everyMinute()
 	local heatUp, coolDown = DelHeat.heatUpPerMinute(), DelHeat.coolDownPerMinute()
 	local air = ambient()
 	local any = false
+	local fuelCapacity = DelHeat.fuelCapacity()
 	for key, boiler in pairs(s.boilers) do
 		any = true
+		-- A station boiler takes from the fuel stores it touches when its own
+		-- furnace runs low (below a tenth).
+		if boiler.model == "steam" and (tonumber(boiler.fuel) or 0) < fuelCapacity * 0.1 then
+			for _, store in ipairs(storesOf(s, key, boiler)) do
+				local room = fuelCapacity - (tonumber(boiler.fuel) or 0)
+				local take = math.min(room, tonumber(store.fuel) or 0)
+				if take > 0 then
+					store.fuel = (tonumber(store.fuel) or 0) - take
+					boiler.fuel = (tonumber(boiler.fuel) or 0) + take
+				end
+			end
+		end
 		local fuel, water = tonumber(boiler.fuel) or 0, tonumber(boiler.water) or 0
 		local temp = tonumber(boiler.temp) or air
 		local load = n.load[key] or 0

@@ -266,6 +266,76 @@ module DelHeat
 		}
 	}
 
+	/* fuel stores of the power station's boiler */
+	craftRecipe MakePetrolTank
+	{
+		timedAction = Welding,
+		time = 800,
+		SkillRequired = MetalWelding:4,
+		Tags = InHandCraft,
+		category = Heating,
+		xpAward = MetalWelding:50,
+		inputs
+		{
+			item 20 [Base.SheetMetal],
+			item 4 [Base.MetalPipe],
+			item 12 [Base.NutsBolts],
+			item 6 [Base.BlowTorch],
+			item 1 tags[base:weldingmask] mode:keep,
+		}
+		outputs
+		{
+			item 1 DelHeat.PetrolTank,
+		}
+	}
+
+	craftRecipe MakeGasTank
+	{
+		timedAction = Welding,
+		time = 900,
+		SkillRequired = MetalWelding:5,
+		Tags = InHandCraft,
+		category = Heating,
+		xpAward = MetalWelding:60,
+		inputs
+		{
+			item 24 [Base.SheetMetal],
+			item 4 [Base.MetalPipe],
+			item 12 [Base.NutsBolts],
+			item 8 [Base.BlowTorch],
+			item 1 tags[base:weldingmask] mode:keep,
+		}
+		outputs
+		{
+			item 1 DelHeat.GasTank,
+		}
+	}
+
+	craftRecipe MakeCoalFeeder
+	{
+		timedAction = Welding,
+		time = 900,
+		SkillRequired = MetalWelding:4;Electricity:2,
+		Tags = InHandCraft,
+		category = Heating,
+		xpAward = MetalWelding:50;Electricity:20,
+		inputs
+		{
+			item 16 [Base.SheetMetal],
+			item 6 [Base.MetalPipe],
+			item 6 [Base.MetalBar],
+			item 1 [Base.EngineParts],
+			item 4 [Base.ElectricWire],
+			item 12 [Base.NutsBolts],
+			item 6 [Base.BlowTorch],
+			item 1 tags[base:weldingmask] mode:keep,
+		}
+		outputs
+		{
+			item 1 DelHeat.CoalFeeder,
+		}
+	}
+
 	/* a utility pole: a log, a crossarm of planks, insulators */
 	craftRecipe MakePowerPole
 	{

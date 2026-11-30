@@ -220,8 +220,18 @@ function DH_Window:boiler(d, y)
 	y = y + BUTTON_HGT + PAD
 	self.separatorY = y - PAD / 2
 
-	-- The fuel on the player, a row and a button per kind.
-	self.fuel, self.fuelAll = DelHeat.fuelGroups(self.player)
+	if d.model == "steam" then
+		y = self:addLine(y, getText("IGUI_DelHeat_StationFuels"), GREY)
+		y = self:addLine(y, getText("IGUI_DelHeat_Reserve", number1(tonumber(d.reserve) or 0), tostring(d.stores or 0)),
+			(tonumber(d.stores) or 0) > 0 and WHITE or GREY)
+	end
+	return self:fuelRows(y, fuel, fuelCapacity, DelHeat.fuelAccept(DelHeat.BOILER, d.model))
+end
+
+-- The fuel on the player a thing takes (accept), a row and a button per kind.
+function DH_Window:fuelRows(y, fuel, fuelCapacity, accept)
+	local right = self.width - PAD
+	self.fuel, self.fuelAll = DelHeat.fuelGroups(self.player, accept)
 	local full = fuelCapacity - fuel <= 0.01
 	local why = full and getText("IGUI_DelHeat_Full") or nil
 	if #self.fuel == 0 then
@@ -281,6 +291,26 @@ function DH_Window:panel(d, y)
 	y = self:addLine(y, getText("IGUI_DelHeat_PanelRange", tostring(d.range or 20), tostring(d.floors or 3)))
 	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 	return y
+end
+
+-- A fuel store of the power station: its stock, the boilers it feeds, the
+-- fuel of its kind on the player.
+function DH_Window:store(d, y)
+	local right = self.width - PAD
+	local admin = DelHeat.isAdmin(self.player)
+	local fuel, capacity = tonumber(d.fuel) or 0, tonumber(d.capacity) or DelHeat.storeCapacity()
+	y = self:addBar(y, getText("IGUI_DelHeat_StoreFuel", number1(fuel), tostring(capacity)), fuel / capacity, FUEL_COLOUR)
+	local boilers = tonumber(d.boilers) or 0
+	y = self:addLine(y, getText("IGUI_DelHeat_StoreBoilers", tostring(boilers)), boilers > 0 and GREEN or RED)
+	y = self:addLine(y, getText("IGUI_DelHeat_StoreHint"), GREY)
+	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
+	y = y + 4
+	if admin then
+		place(self.fillFuelBtn, right - self.fillFuelBtn.width, y, true)
+		y = y + BUTTON_HGT + PAD
+	end
+	self.separatorY = y - PAD / 2
+	return self:fuelRows(y, fuel, capacity, DelHeat.fuelAccept(DelHeat.STORE, d.model))
 end
 
 -- The turbine set: running or why not, its boilers, the pole and the
@@ -404,7 +434,7 @@ end
 function DH_Window:refresh()
 	local d = self.data
 	local kind = self.node.kind
-	local name = DelHeat.NAME[kind]
+	local name = DelHeat.nodeName(self.node)
 	local y = self:titleBarHeight() + PAD
 	self.lines, self.bars = {}, {}
 	self.separatorY = nil
@@ -442,6 +472,8 @@ function DH_Window:refresh()
 		y = self:panel(d, y)
 	elseif kind == DelHeat.TURBINE then
 		y = self:turbine(d, y)
+	elseif kind == DelHeat.STORE then
+		y = self:store(d, y)
 	elseif kind == DelHeat.SUPPORT then
 		y = self:addLine(y, getText("IGUI_DelHeat_SupportInfo"), GREY)
 	else
@@ -538,7 +570,7 @@ function DH_Window:onMill(button)
 end
 
 function DH_Window:onRemove()
-	local name = DelHeat.NAME[self.node.kind]
+	local name = DelHeat.nodeName(self.node)
 	local at = self:coords()
 	DelHeat.act(self.player, { { x = at.x, y = at.y, z = at.z } }, "remove", at, DelHeat.TIME[name] or 200)
 	self:close()

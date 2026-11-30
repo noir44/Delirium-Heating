@@ -7,6 +7,8 @@
 	"Sandbox_DelHeat_BurnPerHour": "Расход топлива за игровой час",
 	"Sandbox_DelHeat_BurnPerHour_tooltip": "Сколько единиц растопленная котельная сжигает за игровой час независимо от нагрузки.",
 	"Sandbox_DelHeat_BurnPerRadiator": "Добавка к расходу за каждый радиатор в час",
+	"Sandbox_DelHeat_StoreCapacity": "Ёмкость хранилища топлива",
+	"Sandbox_DelHeat_StoreCapacity_tooltip": "Сколько единиц топлива вмещает бак бензина, бак газа или автоподатчик угля (своя топка котла — FuelCapacity).",
 	"Sandbox_DelHeat_StationLoad": "Нагрузка турбоагрегата, в радиаторах",
 	"Sandbox_DelHeat_StationLoad_tooltip": "Работающий турбоагрегат расходует топливо и воду котлов, как столько радиаторов.",
 	"Sandbox_DelHeat_PanelLoad": "Нагрузка за каждый щиток, в радиаторах",

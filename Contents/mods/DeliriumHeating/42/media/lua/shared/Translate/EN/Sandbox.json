@@ -7,6 +7,8 @@
 	"Sandbox_DelHeat_BurnPerHour": "Fuel burnt per game hour",
 	"Sandbox_DelHeat_BurnPerHour_tooltip": "Units a lit boiler burns every game hour whatever it feeds.",
 	"Sandbox_DelHeat_BurnPerRadiator": "Extra fuel per radiator per hour",
+	"Sandbox_DelHeat_StoreCapacity": "Fuel store capacity",
+	"Sandbox_DelHeat_StoreCapacity_tooltip": "Fuel units a petrol tank, a gas tank or a coal feeder holds (the boiler's own furnace holds FuelCapacity).",
 	"Sandbox_DelHeat_StationLoad": "Turbine set load, in radiators",
 	"Sandbox_DelHeat_StationLoad_tooltip": "A running turbine set burns its boilers' fuel and water as this many radiators would.",
 	"Sandbox_DelHeat_PanelLoad": "Load per house panel, in radiators",

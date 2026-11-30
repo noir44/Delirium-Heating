@@ -168,6 +168,38 @@ module DelHeat
 		Tooltip = Tooltip_DelHeat_TurbineSet,
 	}
 
+	/* Fuel stores of the power station's boiler (3 x 2 each): put next to
+	   the boiler, they top its furnace up. */
+	item PetrolTank
+	{
+		DisplayName = Petrol Tank,
+		DisplayCategory = Material,
+		ItemType = base:normal,
+		Weight = 40.0,
+		Icon = DelHeatPetrolTank,
+		Tooltip = Tooltip_DelHeat_PetrolTank,
+	}
+
+	item GasTank
+	{
+		DisplayName = Gas Tank,
+		DisplayCategory = Material,
+		ItemType = base:normal,
+		Weight = 40.0,
+		Icon = DelHeatGasTank,
+		Tooltip = Tooltip_DelHeat_GasTank,
+	}
+
+	item CoalFeeder
+	{
+		DisplayName = Coal Feeder,
+		DisplayCategory = Material,
+		ItemType = base:normal,
+		Weight = 40.0,
+		Icon = DelHeatCoalFeeder,
+		Tooltip = Tooltip_DelHeat_CoalFeeder,
+	}
+
 	/* A utility pole of the power supply company: put up from the context
 	   menu on the ground (Put up a utility pole), with a hammer. */
 	item PowerPole

@@ -255,3 +255,14 @@ option DelHeat.PanelLoad
 	page = DelHeat,
 	translation = DelHeat_PanelLoad,
 }
+
+option DelHeat.StoreCapacity
+{
+	type = double,
+	min = 1.0,
+	max = 100000.0,
+	default = 2000.0,
+
+	page = DelHeat,
+	translation = DelHeat_StoreCapacity,
+}

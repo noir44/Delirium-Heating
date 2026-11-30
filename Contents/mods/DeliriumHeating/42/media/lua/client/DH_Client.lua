@@ -387,9 +387,9 @@ local function disable(option, key)
 end
 
 -- ---------------------------------------------------------------------------
--- The context menu: Delirium -> Utilities -> Heating / Water supply /
--- Electricity. Every entry of the mod goes into a section; a level shows up
--- only when there is something in it.
+-- The context menu. A player's work is on the top level (the thing clicked,
+-- the pole, "Utilities" with the parts he carries); the admin's tools go to
+-- Delirium -> Utilities -> Heating / Water supply / Electricity.
 -- ---------------------------------------------------------------------------
 
 DelHeat.SECTIONS = { "heat", "water", "power" }
@@ -428,13 +428,16 @@ end
 
 -- "Place": the parts of the section the player carries (an admin: all of
 -- them), each starting the placement cursor.
-local function placeMenu(menu, player, names)
-	local sub = subMenu(menu, getText("IGUI_DelHeat_PlaceMenu"))
+local function placeOptions(menu, player, names)
 	for _, name in ipairs(names) do
-		local option = sub:addOption(getText("IGUI_DelHeat_Kind_" .. name), player, startCursor, name)
+		local option = menu:addOption(getText("IGUI_DelHeat_Kind_" .. name), player, startCursor, name)
 		local why = DelHeat.whyNotBuild(player, name)
 		if why then disable(option, why) end
 	end
+end
+
+local function placeMenu(menu, player, names)
+	placeOptions(subMenu(menu, getText("IGUI_DelHeat_PlaceMenu")), player, names)
 end
 
 -- "Lay out a construction site": the big structures of the section.
@@ -646,86 +649,71 @@ local function onFill(playerNum, context, worldobjects, test)
 	if not square then return end
 	local admin = DelHeat.isAdmin(player)
 
-	-- What goes into each section, in order: fn(submenu) adds it.
-	local entries = { heat = {}, water = {}, power = {} }
-	local function add(sections, fn)
-		for _, section in ipairs(DelHeat.SECTIONS) do
-			if sections[section] then table.insert(entries[section], fn) end
-		end
-	end
-
+	-- The player's work stays on the top level: the thing clicked, the pole,
+	-- the parts carried, the sites of his organizations.
 	-- The thing clicked: its window, with its state in the tooltip. A site is
 	-- the part it is built for (the server's status says which).
 	if node then
-		local name = DelHeat.nodeName(node)
-		if node.kind == DelHeat.SITE then name = status.sites[node.key] or name end
 		local title = getText("IGUI_DelHeat_Kind_" .. DelHeat.nodeName(node))
-		if node.kind == DelHeat.SITE and name ~= "site" then
-			title = getText("IGUI_DelHeat_SiteOf", getText("IGUI_DelHeat_Kind_" .. name))
-		end
-		add(DelHeat.PART_SECTIONS[name] or HEAT, function(menu)
-			local option = menu:addOption(title, player, DH_Window.open, node, square)
-			local lines = infoLines(node)
-			if lines then option.toolTip = tooltip(lines) end
-		end)
+		local name = node.kind == DelHeat.SITE and status.sites[node.key] or nil
+		if name then title = getText("IGUI_DelHeat_SiteOf", getText("IGUI_DelHeat_Kind_" .. name)) end
+		local option = context:addOption(title, player, DH_Window.open, node, square)
+		local lines = infoLines(node)
+		if lines then option.toolTip = tooltip(lines) end
 		if node.kind == DelHeat.STORE and node.model == "petrol" then
-			local list = fuelVehicles(node)
-			if #list > 0 then add(POWER, function(menu) pumpMenu(menu, player, node, square, list) end) end
+			pumpMenu(context, player, node, square, fuelVehicles(node))
 		end
 	end
 
-	-- Utility poles: the one clicked, or a new one on the ground.
+	-- Utility poles: the one clicked, or a new one on the ground for a player
+	-- carrying a pole (an admin puts one up from his own menu).
 	local px, py = poleClicked(worldobjects)
 	if px then
-		add(POWER, function(menu) poleMenu(menu, player, px, py) end)
-	elseif square:getZ() == 0 and (admin or DelHeat.countOf(player, DelHeat.POLE_ITEM) > 0) then
-		add(POWER, function(menu) polePlaceMenu(menu, player, square) end)
+		poleMenu(context, player, px, py)
+	elseif square:getZ() == 0 and DelHeat.countOf(player, DelHeat.POLE_ITEM) > 0 then
+		polePlaceMenu(context, player, square)
 	end
 
-	if admin or DelHeat.playersBuild() then
-		for _, section in ipairs(DelHeat.SECTIONS) do
-			local names, sites = {}, {}
-			for _, name in ipairs(DelHeat.PARTS) do
-				if DelHeat.PART_SECTIONS[name][section]
-					and (admin or DelHeat.countOf(player, DelHeat.ITEM[name]) > 0) then
-					table.insert(names, name)
-				end
-			end
-			-- Construction sites of the organizations the player works for.
-			for _, name in ipairs(DelHeat.SITE_PARTS) do
-				if DelHeat.PART_SECTIONS[name][section]
-					and (admin or DelHeat.isService(player, DelHeat.activityOf(name))) then
-					table.insert(sites, name)
-				end
-			end
-			local only = { [section] = true }
-			if #names > 0 then add(only, function(menu) placeMenu(menu, player, names) end) end
-			if #sites > 0 then add(only, function(menu) siteMenu(menu, player, sites) end) end
+	if not admin and DelHeat.playersBuild() then
+		local names, sites = {}, {}
+		for _, name in ipairs(DelHeat.PARTS) do
+			if DelHeat.countOf(player, DelHeat.ITEM[name]) > 0 then table.insert(names, name) end
 		end
-		if admin or (DelHeat.isService(player) and DelHeat.hasTool(player)) then
-			add(BOTH, function(menu) menu:addOption(getText("IGUI_DelHeat_RemovePipes"), player, startCursor, "unpipe") end)
+		for _, name in ipairs(DelHeat.SITE_PARTS) do
+			if DelHeat.isService(player, DelHeat.activityOf(name)) then table.insert(sites, name) end
 		end
-		-- Test tool: the squares with electricity around the admin.
-		if admin and DH_PowerView then
-			add(POWER, function(menu)
-				menu:addOption(getText(DH_PowerView.isOn() and "IGUI_DelHeat_PowerViewHide" or "IGUI_DelHeat_PowerViewShow"),
-					player, DH_PowerView.toggle)
-			end)
+		local unpipe = DelHeat.isService(player) and DelHeat.hasTool(player)
+		if #names > 0 or #sites > 0 or unpipe then
+			local menu = subMenu(context, getText("IGUI_DelHeat_Menu"))
+			placeOptions(menu, player, names)
+			if #sites > 0 then siteMenu(menu, player, sites) end
+			if unpipe then menu:addOption(getText("IGUI_DelHeat_RemovePipes"), player, startCursor, "unpipe") end
 		end
 	end
+	if not admin then return end
 
-	local any = false
-	for _, section in ipairs(DelHeat.SECTIONS) do
-		if #entries[section] > 0 then any = true end
-	end
-	if not any then return end
+	-- The admin's tools: Delirium -> Utilities -> Heating / Water supply /
+	-- Electricity, every part and site of the section.
 	local utilities = subMenu(deliriumMenu(context), getText("IGUI_DelHeat_Menu"))
 	for _, section in ipairs(DelHeat.SECTIONS) do
-		if #entries[section] > 0 then
-			local menu = subMenu(utilities, getText("IGUI_DelHeat_Section_" .. section))
-			for _, fn in ipairs(entries[section]) do
-				fn(menu)
+		local menu = subMenu(utilities, getText("IGUI_DelHeat_Section_" .. section))
+		local names, sites = {}, {}
+		for _, name in ipairs(DelHeat.PARTS) do
+			if DelHeat.PART_SECTIONS[name][section] then table.insert(names, name) end
+		end
+		for _, name in ipairs(DelHeat.SITE_PARTS) do
+			if DelHeat.PART_SECTIONS[name][section] then table.insert(sites, name) end
+		end
+		placeMenu(menu, player, names)
+		if #sites > 0 then siteMenu(menu, player, sites) end
+		if section == "power" then
+			if square:getZ() == 0 and not px then polePlaceMenu(menu, player, square) end
+			if DH_PowerView then
+				menu:addOption(getText(DH_PowerView.isOn() and "IGUI_DelHeat_PowerViewHide" or "IGUI_DelHeat_PowerViewShow"),
+					player, DH_PowerView.toggle)
 			end
+		else
+			menu:addOption(getText("IGUI_DelHeat_RemovePipes"), player, startCursor, "unpipe")
 		end
 	end
 end

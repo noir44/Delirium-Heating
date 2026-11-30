@@ -38,6 +38,9 @@
 --   80..95  transformers with a lamp for the connected utility poles,
 --   96..107 power station boiler, front to the south 3 x 2, to the east 2 x 3,
 --   108..127 turbine set, generator to the east 5 x 2, to the south 2 x 5;
+--   128..163 fuel stores: petrol, gas, coal, each as the boiler (S, then E),
+--   168..203 construction sites: as a boiler (S 3 x 2, E 2 x 3), as a
+--            turbine set (E 5 x 2, S 2 x 5), as an intake (2 x 2);
 -- (dx, dy) counted from the structure's north-west cell, its anchor.
 --
 -- Where things join. Every side of a cell either takes no pipe or takes one
@@ -93,10 +96,13 @@ DelHeat.TURBINE = "n"
 -- tank, a gas tank, a coal feeder. A store touching a station boiler tops
 -- its furnace up as it burns. store.type = "petrol" | "gas" | "coal".
 DelHeat.STORE = "q"
+-- A construction site of a big structure (SITE_PLANS below): the frame on
+-- its footprint, the materials carried in so far. site.name = the part.
+DelHeat.SITE = "k"
 DelHeat.HOT_WATER, DelHeat.COLD_WATER, DelHeat.ANY_WATER = "h", "c", "*"
 
 -- Kind -> the name the commands, the items and the translations use.
-DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe", m = "mill", e = "panel", n = "turbine", q = "store" }
+DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe", m = "mill", e = "panel", n = "turbine", q = "store", k = "site" }
 -- What a player builds each of, and gets back when it is taken apart.
 DelHeat.ITEM = {
 	pipe = "DelHeat.Pipe", pump = "DelHeat.Pump", inlet = "DelHeat.Inlet",
@@ -235,11 +241,19 @@ DelHeat.SPRITE_STEAM_BOILER = { S = 96, E = 102 }
 DelHeat.SPRITE_TURBINE = { E = 108, S = 118 }
 -- Fuel stores, as SPRITE_BOILER (front to the south 3 x 2, to the east 2 x 3).
 DelHeat.SPRITE_STORE = { petrol = { S = 128, E = 134 }, gas = { S = 140, E = 146 }, coal = { S = 152, E = 158 } }
+-- Construction sites by the footprint they take: as a boiler (both boilers
+-- and the fuel stores), as a turbine set, as an intake.
+DelHeat.SPRITE_SITE = { boiler = { S = 168, E = 174 }, turbine = { E = 180, S = 190 }, intake = { S = 200 } }
 -- The power station's boiler burns only these (the boiler house anything
 -- in FuelTable).
 DelHeat.STATION_FUELS = { petrol = true, gas = true, coal = true }
 DelHeat.COAL_TYPES = { ["Base.Charcoal"] = true, ["Base.CharcoalCrafted"] = true, ["Base.Coke"] = true }
 DelHeat.GAS_TYPES = { ["Base.PropaneTank"] = true }
+-- A petrol tank is filled from a vehicle standing by it: a tanker's storage
+-- (tsarslib's TruckTank: the M967 trailer) or a vehicle's own fuel tank.
+DelHeat.VEHICLE_FUEL = { ["Gasoline Storage"] = true, ["Gasoline"] = true }
+-- Cells from the tank's footprint to the vehicle's centre.
+DelHeat.VEHICLE_REACH = 8
 DelHeat.TURBINE_FACINGS = { "E", "S" }
 DelHeat.TURBINE_SIZE = { E = { w = 5, h = 2 }, S = { w = 2, h = 5 } }
 -- A turbine runs on the hot water ("steam") of a working boiler at least
@@ -261,6 +275,108 @@ DelHeat.MILL_SHEET = "Base.SheetMetal"
 DelHeat.MILL_PIPES = 4
 DelHeat.MILL_BATCH = 10
 DelHeat.MILL_TIME = 60
+
+-- ---------------------------------------------------------------------------
+-- Construction sites. The big structures are not made in the hands: the
+-- staff lay a site out on the structure's footprint, anybody carries the
+-- materials in by parts, and when all are in a builder with the skills (the
+-- organization, a pipe wrench, a welding mask where `mask`) finishes it into
+-- the structure. A site taken apart drops what was carried in on the ground.
+--   needs: { types (any of them), count, uses = true: counted in uses of a
+--            drainable (a blowtorch, a bucket of concrete), label: the
+--            translation key when the item's own name will not do }
+--   time: game ticks of the finishing work; skills / xp: { perk, level }.
+-- ---------------------------------------------------------------------------
+
+DelHeat.CONCRETE = { "Base.BucketConcreteFull", "Base.BucketCarvedConcreteFull", "Base.BucketClayCement",
+	"Base.BucketCarvedClayCement" }
+
+local function need(fullType, count, uses)
+	return { types = { fullType }, count = count, uses = uses == true }
+end
+
+-- A bucket of concrete holds 4 uses.
+local function concrete(count)
+	return { types = DelHeat.CONCRETE, count = count, uses = true, label = "IGUI_DelHeat_SiteConcrete" }
+end
+
+-- The parts built on a site, in the order the menu shows them.
+DelHeat.SITE_PARTS = { "boiler", "intake", "steamboiler", "turbine", "petroltank", "gastank", "coalfeeder" }
+DelHeat.SITE_PLANS = {
+	boiler = { time = 1000, mask = true, skills = { { "MetalWelding", 7 } }, xp = { { "MetalWelding", 100 } }, needs = {
+		need("Base.SheetMetal", 20), need("Base.MetalPipe", 10), need("Base.MetalBar", 10), need("Base.ClayBrick", 60),
+		need("Base.NutsBolts", 20), need("Base.BlowTorch", 10, true) } },
+	intake = { time = 600, mask = true, skills = { { "MetalWelding", 5 }, { "Electricity", 4 } },
+		xp = { { "MetalWelding", 50 }, { "Electricity", 30 } }, needs = {
+		need("Base.SheetMetal", 6), need("Base.MetalPipe", 6), need("Base.MetalBar", 4), need("Base.EngineParts", 2),
+		need("Base.RubberHose", 2), need("Base.ElectricWire", 6), need("Base.ElectronicsScrap", 15),
+		need("Base.Screws", 20), need("Base.BlowTorch", 8, true) } },
+	steamboiler = { time = 1000, mask = true, skills = { { "MetalWelding", 7 } }, xp = { { "MetalWelding", 100 } }, needs = {
+		need("Base.SheetMetal", 20), need("Base.MetalPipe", 10), need("Base.MetalBar", 10), need("Base.ClayBrick", 60),
+		need("Base.NutsBolts", 20), need("Base.BlowTorch", 10, true) } },
+	turbine = { time = 1200, mask = true, skills = { { "MetalWelding", 6 }, { "Electricity", 5 } },
+		xp = { { "MetalWelding", 80 }, { "Electricity", 80 } }, needs = {
+		need("Base.SheetMetal", 80), need("Base.MetalPipe", 25), need("Base.MetalBar", 25), need("Base.EngineParts", 40),
+		need("Base.ElectricWire", 50), need("Base.ElectronicsScrap", 50), need("Base.NutsBolts", 120),
+		need("Base.BlowTorch", 50, true), concrete(40) } },
+	petroltank = { time = 800, mask = true, skills = { { "MetalWelding", 4 } }, xp = { { "MetalWelding", 50 } }, needs = {
+		need("Base.SheetMetal", 20), need("Base.MetalPipe", 4), need("Base.NutsBolts", 12), need("Base.BlowTorch", 6, true) } },
+	gastank = { time = 900, mask = true, skills = { { "MetalWelding", 5 } }, xp = { { "MetalWelding", 60 } }, needs = {
+		need("Base.SheetMetal", 24), need("Base.MetalPipe", 4), need("Base.NutsBolts", 12), need("Base.BlowTorch", 8, true) } },
+	coalfeeder = { time = 900, mask = true, skills = { { "MetalWelding", 4 }, { "Electricity", 2 } },
+		xp = { { "MetalWelding", 50 }, { "Electricity", 20 } }, needs = {
+		need("Base.SheetMetal", 16), need("Base.MetalPipe", 6), need("Base.MetalBar", 6), need("Base.EngineParts", 1),
+		need("Base.ElectricWire", 4), need("Base.NutsBolts", 12), need("Base.BlowTorch", 6, true) } },
+}
+-- Ticks of carrying the materials in: a base and a bit per item.
+DelHeat.SITE_START_TIME = 300
+DelHeat.SITE_DELIVER_TIME = 60
+
+-- The footprint shape of a part built on a site: "boiler", "turbine" or
+-- "intake".
+function DelHeat.siteShape(name)
+	if name == "turbine" or name == "intake" then return name end
+	return "boiler"
+end
+
+function DelHeat.siteSize(shape, facing)
+	if shape == "turbine" then return DelHeat.TURBINE_SIZE[facing] or DelHeat.TURBINE_SIZE.E end
+	if shape == "intake" then return DelHeat.INTAKE_SIZE end
+	return DelHeat.BOILER_SIZE[facing] or DelHeat.BOILER_SIZE.S
+end
+
+function DelHeat.siteSprite(shape, facing, dx, dy)
+	local firsts = DelHeat.SPRITE_SITE[shape] or DelHeat.SPRITE_SITE.boiler
+	local size = DelHeat.siteSize(shape, facing)
+	local first = firsts[facing] or firsts.S or firsts.E
+	return DelHeat.TILESET .. tostring(first + dy * size.w + dx)
+end
+
+-- The item does for the need: one of its types, and for a need in uses a
+-- drainable with uses left.
+function DelHeat.needTakes(entry, item)
+	local fullType = item:getFullType()
+	local match = false
+	for _, t in ipairs(entry.types) do
+		if t == fullType then match = true end
+	end
+	if not match then return false end
+	if entry.uses then return item:IsDrainable() and item:getCurrentUses() > 0 end
+	return true
+end
+
+-- Items (uses) of the need on the player, bags included.
+function DelHeat.needOnPlayer(player, entry)
+	local items = player:getInventory():getAllEvalRecurse(function(item)
+		return DelHeat.needTakes(entry, item)
+	end)
+	if not entry.uses then return items:size() end
+	local count = 0
+	for i = 0, items:size() - 1 do
+		count = count + items:get(i):getCurrentUses()
+	end
+	return count
+end
 
 -- Neighbours in the plane, with their bit in a pipe's sprite mask and the
 -- bit of the side that faces back.
@@ -639,6 +755,16 @@ function DelHeat.parseSprite(name)
 		if index >= first and index < first + size.w * size.h then
 			local cell = index - first
 			return { kind = DelHeat.TURBINE, facing = facing, dx = cell % size.w, dy = math.floor(cell / size.w) }
+		end
+	end
+	for shape, firsts in pairs(DelHeat.SPRITE_SITE) do
+		for facing, first in pairs(firsts) do
+			local size = DelHeat.siteSize(shape, facing)
+			if index >= first and index < first + size.w * size.h then
+				local cell = index - first
+				return { kind = DelHeat.SITE, facing = facing, dx = cell % size.w, dy = math.floor(cell / size.w),
+					model = shape }
+			end
 		end
 	end
 	for facing, first in pairs(DelHeat.SPRITE_MILL) do

@@ -143,6 +143,11 @@ function Replies.info(args)
 	DH_Window.onInfo(args)
 end
 
+-- Something of the open window changed for this player only (a site).
+function Replies.refresh()
+	DH_Window.ask()
+end
+
 -- The connected poles around, for the admin's power view.
 function Replies.polesNear(args)
 	if DH_PowerView and DH_PowerView.onPoles then DH_PowerView.onPoles(args.list) end
@@ -311,7 +316,7 @@ end
 
 DelHeat.TIME = { pipe = 80, radiator = 200, inlet = 250, pump = 300, intake = 500, boiler = 800, support = 150,
 	tap = 250, coldpipe = 80, mill = 600, panel = 200, steamboiler = 800, turbine = 800,
-	petroltank = 400, gastank = 400, coalfeeder = 400 }
+	petroltank = 400, gastank = 400, coalfeeder = 400, site = 300 }
 -- The parts in the order the menu shows them.
 DelHeat.PARTS = { "pipe", "coldpipe", "support", "radiator", "inlet", "tap", "pump", "intake", "boiler", "mill", "panel", "steamboiler", "turbine",
 	"petroltank", "gastank", "coalfeeder" }
@@ -372,6 +377,10 @@ local function startCursor(player, name)
 	DH_Cursor.start(player, name)
 end
 
+local function startSite(player, name)
+	DH_Cursor.start(player, name, true)
+end
+
 local function disable(option, key)
 	option.notAvailable = true
 	option.toolTip = tooltip({ getText(key) })
@@ -385,7 +394,13 @@ local function buildMenu(context, player, admin)
 		if admin or DelHeat.countOf(player, DelHeat.ITEM[name]) > 0 then table.insert(names, name) end
 	end
 	local unpipe = admin or (DelHeat.isService(player) and DelHeat.hasTool(player))
-	if #names == 0 and not unpipe then return end
+	-- Construction sites: the big structures of the organizations the player
+	-- works for.
+	local sites = {}
+	for _, name in ipairs(DelHeat.SITE_PARTS) do
+		if admin or DelHeat.isService(player, DelHeat.activityOf(name)) then table.insert(sites, name) end
+	end
+	if #names == 0 and not unpipe and #sites == 0 then return end
 	local parent = context:addOption(getText("IGUI_DelHeat_Build"))
 	local sub = ISContextMenu:getNew(context)
 	context:addSubMenu(parent, sub)
@@ -393,6 +408,17 @@ local function buildMenu(context, player, admin)
 		local option = sub:addOption(getText("IGUI_DelHeat_Kind_" .. name), player, startCursor, name)
 		local why = DelHeat.whyNotBuild(player, name)
 		if why then disable(option, why) end
+	end
+	if #sites > 0 then
+		local siteParent = sub:addOption(getText("IGUI_DelHeat_SiteMenu"))
+		siteParent.toolTip = tooltip({ getText("IGUI_DelHeat_SiteMenuTip") })
+		local siteSub = ISContextMenu:getNew(sub)
+		sub:addSubMenu(siteParent, siteSub)
+		for _, name in ipairs(sites) do
+			local option = siteSub:addOption(getText("IGUI_DelHeat_Kind_" .. name), player, startSite, name)
+			local why = DelHeat.whyNotDismantle(player, name)
+			if why then disable(option, why) end
+		end
 	end
 	if unpipe then sub:addOption(getText("IGUI_DelHeat_RemovePipes"), player, startCursor, "unpipe") end
 	-- Test tool: the squares with electricity around the admin.
@@ -535,6 +561,61 @@ local function polePlaceMenu(context, player, square)
 	end
 end
 
+-- ---------------------------------------------------------------------------
+-- A petrol tank filled from a vehicle standing by it
+-- ---------------------------------------------------------------------------
+
+local function vehicleName(vehicle)
+	local script = vehicle:getScript()
+	return getText("IGUI_VehicleName" .. (script:getCarModelName() or script:getName()))
+end
+
+-- The petrol in the vehicles by the tank: { vehicle, part, litres }.
+local function fuelVehicles(node)
+	local size = DelHeat.sizeOf(DelHeat.STORE, node.facing)
+	local reach = DelHeat.VEHICLE_REACH
+	local seen, out = {}, {}
+	for y = node.y - reach, node.y + size.h - 1 + reach do
+		for x = node.x - reach, node.x + size.w - 1 + reach do
+			local square = getCell():getGridSquare(x, y, node.z)
+			local vehicle = square and square:getVehicleContainer()
+			if vehicle and not seen[vehicle:getId()] then
+				seen[vehicle:getId()] = true
+				if DelHeat.distanceTo(node.x, node.y, size, vehicle:getX(), vehicle:getY()) <= reach then
+					for i = 0, vehicle:getPartCount() - 1 do
+						local part = vehicle:getPartByIndex(i)
+						local content = part:isContainer() and part:getContainerContentType() or nil
+						if content and DelHeat.VEHICLE_FUEL[content] and part:getContainerContentAmount() >= 0.1 then
+							table.insert(out, { vehicle = vehicle, part = part, litres = part:getContainerContentAmount(),
+								storage = content ~= "Gasoline" })
+						end
+					end
+				end
+			end
+		end
+	end
+	return out
+end
+
+local function pumpVehicle(player, node, square, entry)
+	local perLitre = DelHeat.petrolPerLitre()
+	local store = status.stores[node.key]
+	local room = DelHeat.storeCapacity() - (tonumber(store and store.fuel) or 0)
+	local litres = perLitre > 0 and math.min(entry.litres, room / perLitre) or entry.litres
+	DelHeat.act(player, { { x = square:getX(), y = square:getY(), z = square:getZ() } }, "pumpVehicle",
+		{ x = node.x, y = node.y, z = node.z, vehicle = entry.vehicle:getId(), part = entry.part:getId() },
+		math.min(1500, 100 + math.floor(litres * 2)), true)
+end
+
+local function pumpMenu(context, player, node, square)
+	for _, entry in ipairs(fuelVehicles(node)) do
+		local key = entry.storage and "IGUI_DelHeat_PumpFromTanker" or "IGUI_DelHeat_PumpFromTank"
+		local option = context:addOption(getText(key, vehicleName(entry.vehicle), number1(entry.litres)),
+			player, pumpVehicle, node, square, entry)
+		if DelHeat.petrolPerLitre() <= 0 then disable(option, "IGUI_DelHeat_PumpOff") end
+	end
+end
+
 local function onFill(playerNum, context, worldobjects, test)
 	if test then return end
 	local player = getSpecificPlayer(playerNum)
@@ -563,6 +644,7 @@ local function onFill(playerNum, context, worldobjects, test)
 			DH_Window.open, node, square)
 		local lines = infoLines(node)
 		if lines then option.toolTip = tooltip(lines) end
+		if node.kind == DelHeat.STORE and node.model == "petrol" then pumpMenu(context, player, node, square) end
 	end
 	local admin = DelHeat.isAdmin(player)
 	if admin or DelHeat.playersBuild() then buildMenu(context, player, admin) end

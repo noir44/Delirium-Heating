@@ -160,33 +160,6 @@ module DelHeat
 		}
 	}
 
-	craftRecipe MakeWaterIntake
-	{
-		timedAction = Welding,
-		time = 600,
-		SkillRequired = MetalWelding:5;Electricity:4,
-		Tags = InHandCraft,
-		category = Heating,
-		xpAward = MetalWelding:50;Electricity:30,
-		inputs
-		{
-			item 6 [Base.SheetMetal],
-			item 6 [Base.MetalPipe],
-			item 4 [Base.MetalBar],
-			item 2 [Base.EngineParts],
-			item 2 [Base.RubberHose],
-			item 6 [Base.ElectricWire],
-			item 15 [Base.ElectronicsScrap],
-			item 20 [Base.Screws],
-			item 8 [Base.BlowTorch],
-			item 1 tags[base:weldingmask] mode:keep,
-		}
-		outputs
-		{
-			item 1 DelHeat.Intake,
-		}
-	}
-
 	/* the pipe mill (2x2): with power it makes 4 pipes out of a sheet, by hand 2 */
 	craftRecipe MakePipeMill
 	{
@@ -214,130 +187,6 @@ module DelHeat
 		}
 	}
 
-	/* the power station's boiler: as the boiler house */
-	craftRecipe MakeSteamBoiler
-	{
-		timedAction = Welding,
-		time = 1000,
-		SkillRequired = MetalWelding:7,
-		Tags = InHandCraft,
-		category = Heating,
-		xpAward = MetalWelding:100,
-		inputs
-		{
-			item 20 [Base.SheetMetal],
-			item 10 [Base.MetalPipe],
-			item 10 [Base.MetalBar],
-			item 60 [Base.ClayBrick],
-			item 20 [Base.NutsBolts],
-			item 10 [Base.BlowTorch],
-			item 1 tags[base:weldingmask] mode:keep,
-		}
-		outputs
-		{
-			item 1 DelHeat.SteamBoiler,
-		}
-	}
-
-	/* the turbine set: turbine, generator, switch cabinet */
-	craftRecipe MakeTurbineSet
-	{
-		timedAction = Welding,
-		time = 1200,
-		SkillRequired = MetalWelding:6;Electricity:5,
-		Tags = InHandCraft,
-		category = Heating,
-		xpAward = MetalWelding:80;Electricity:80,
-		inputs
-		{
-			item 80 [Base.SheetMetal],
-			item 25 [Base.MetalPipe],
-			item 25 [Base.MetalBar],
-			item 40 [Base.EngineParts],
-			item 50 [Base.ElectricWire],
-			item 50 [Base.ElectronicsScrap],
-			item 120 [Base.NutsBolts],
-			item 50 [Base.BlowTorch],
-			/* a bucket of concrete holds 4 uses: 40 uses = 10 full buckets */
-			item 40 tags[base:concrete],
-			item 1 tags[base:weldingmask] mode:keep,
-		}
-		outputs
-		{
-			item 1 DelHeat.TurbineSet,
-		}
-	}
-
-	/* fuel stores of the power station's boiler */
-	craftRecipe MakePetrolTank
-	{
-		timedAction = Welding,
-		time = 800,
-		SkillRequired = MetalWelding:4,
-		Tags = InHandCraft,
-		category = Heating,
-		xpAward = MetalWelding:50,
-		inputs
-		{
-			item 20 [Base.SheetMetal],
-			item 4 [Base.MetalPipe],
-			item 12 [Base.NutsBolts],
-			item 6 [Base.BlowTorch],
-			item 1 tags[base:weldingmask] mode:keep,
-		}
-		outputs
-		{
-			item 1 DelHeat.PetrolTank,
-		}
-	}
-
-	craftRecipe MakeGasTank
-	{
-		timedAction = Welding,
-		time = 900,
-		SkillRequired = MetalWelding:5,
-		Tags = InHandCraft,
-		category = Heating,
-		xpAward = MetalWelding:60,
-		inputs
-		{
-			item 24 [Base.SheetMetal],
-			item 4 [Base.MetalPipe],
-			item 12 [Base.NutsBolts],
-			item 8 [Base.BlowTorch],
-			item 1 tags[base:weldingmask] mode:keep,
-		}
-		outputs
-		{
-			item 1 DelHeat.GasTank,
-		}
-	}
-
-	craftRecipe MakeCoalFeeder
-	{
-		timedAction = Welding,
-		time = 900,
-		SkillRequired = MetalWelding:4;Electricity:2,
-		Tags = InHandCraft,
-		category = Heating,
-		xpAward = MetalWelding:50;Electricity:20,
-		inputs
-		{
-			item 16 [Base.SheetMetal],
-			item 6 [Base.MetalPipe],
-			item 6 [Base.MetalBar],
-			item 1 [Base.EngineParts],
-			item 4 [Base.ElectricWire],
-			item 12 [Base.NutsBolts],
-			item 6 [Base.BlowTorch],
-			item 1 tags[base:weldingmask] mode:keep,
-		}
-		outputs
-		{
-			item 1 DelHeat.CoalFeeder,
-		}
-	}
-
 	/* a utility pole: a log, a crossarm of planks, insulators */
 	craftRecipe MakePowerPole
 	{
@@ -358,30 +207,6 @@ module DelHeat
 		outputs
 		{
 			item 1 DelHeat.PowerPole,
-		}
-	}
-
-	craftRecipe MakeBoilerHouse
-	{
-		timedAction = Welding,
-		time = 1000,
-		SkillRequired = MetalWelding:7,
-		Tags = InHandCraft,
-		category = Heating,
-		xpAward = MetalWelding:100,
-		inputs
-		{
-			item 20 [Base.SheetMetal],
-			item 10 [Base.MetalPipe],
-			item 10 [Base.MetalBar],
-			item 60 [Base.ClayBrick],
-			item 20 [Base.NutsBolts],
-			item 10 [Base.BlowTorch],
-			item 1 tags[base:weldingmask] mode:keep,
-		}
-		outputs
-		{
-			item 1 DelHeat.Boiler,
 		}
 	}
 

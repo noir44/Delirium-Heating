@@ -177,7 +177,12 @@ function DH_Cursor:rights()
 	if self.rightsAge > RECHECK then
 		self.rightsAge = 0
 		self.admin = DelHeat.isAdmin(self.character)
-		self.rightsWhy = DelHeat.whyNotBuild(self.character, self.kind)
+		-- A site takes no item, only the rights and the tool.
+		if self.site then
+			self.rightsWhy = DelHeat.whyNotDismantle(self.character, self.kind)
+		else
+			self.rightsWhy = DelHeat.whyNotBuild(self.character, self.kind)
+		end
 	end
 	return self.rightsWhy
 end
@@ -333,13 +338,20 @@ function DH_Cursor:create(x, y, z, north, sprite)
 		end
 		return
 	end
-	DelHeat.act(player, { here }, "place", { x = x, y = y, z = z, kind = self.kind, facing = self:facing() },
-		DelHeat.TIME[self.kind])
+	if self.site then
+		DelHeat.act(player, { here }, "place", { x = x, y = y, z = z, kind = self.kind, facing = self:facing(), site = true },
+			DelHeat.SITE_START_TIME)
+	else
+		DelHeat.act(player, { here }, "place", { x = x, y = y, z = z, kind = self.kind, facing = self:facing() },
+			DelHeat.TIME[self.kind])
+	end
 	if not self.keep then getCell():setDrag(nil, self.player) end
 end
 
--- kind: a part of DelHeat.PARTS, or "unpipe" to take pipes off.
-function DH_Cursor:new(character, kind)
+-- kind: a part of DelHeat.PARTS, or "unpipe" to take pipes off. site: lay
+-- out a construction site of the part (DelHeat.SITE_PLANS); the ghost shows
+-- the finished part.
+function DH_Cursor:new(character, kind, site)
 	local o = {}
 	setmetatable(o, self)
 	self.__index = self
@@ -347,6 +359,7 @@ function DH_Cursor:new(character, kind)
 	o.character = character
 	o.player = character:getPlayerNum()
 	o.kind = kind
+	o.site = site == true and DelHeat.SITE_PLANS[kind] ~= nil
 	o.pipes = DelHeat.isPipeName(kind) or kind == "unpipe"
 	-- The water a pipe cursor lays a pipe for.
 	o.medium = kind == "coldpipe" and DelHeat.COLD_WATER or DelHeat.HOT_WATER
@@ -365,10 +378,12 @@ function DH_Cursor:new(character, kind)
 	return o
 end
 
-function DH_Cursor.start(player, kind)
-	getCell():setDrag(DH_Cursor:new(player, kind), player:getPlayerNum())
+function DH_Cursor.start(player, kind, site)
+	getCell():setDrag(DH_Cursor:new(player, kind, site), player:getPlayerNum())
 	local hint = "IGUI_DelHeat_CursorHint"
-	if DelHeat.isPipeName(kind) then
+	if site and kind == "intake" then
+		hint = "IGUI_DelHeat_CursorHintPlain"
+	elseif DelHeat.isPipeName(kind) then
 		hint = "IGUI_DelHeat_CursorHintPipe"
 	elseif kind == "unpipe" then
 		hint = "IGUI_DelHeat_CursorHintUnpipe"

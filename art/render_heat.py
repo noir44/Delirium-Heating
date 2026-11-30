@@ -119,6 +119,9 @@ def materials():
     M["panel"] = mottled("Panel", (0.44, 0.46, 0.45), (0.36, 0.30, 0.24), 12.0, 0.55, 0.35, 0.62)
     M["glass"] = paint("Glass", (0.20, 0.24, 0.26), 0.15)
     M["brick"] = brick("Brick")
+    M["primer"] = mottled("Primer", (0.40, 0.14, 0.09), (0.28, 0.17, 0.11), 7.0, 0.7, 0.25, 0.6)
+    M["wood"] = mottled("Wood", (0.47, 0.35, 0.22), (0.36, 0.26, 0.16), 4.0, 0.85, 0.0, 0.55)
+    M["fresh"] = mottled("FreshConcrete", (0.56, 0.55, 0.52), (0.47, 0.46, 0.43), 9.0, 0.9, 0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -562,6 +565,53 @@ def build_station_scene(turbine_deg=270, generator_deg=0, boiler_deg=0):
     build_station_scene_set(turbine_deg, generator_deg, 4.0)
 
 
+def build_site(w, h):
+    # A construction site on a w x h footprint (x 0..w, y -h..0): a fresh
+    # concrete slab, primed steel columns at the corners and along the sides,
+    # the first beams up along the back (north and west) edges, stacks of
+    # sheets and pipes and a crate of bolts on the slab.
+    slab = 0.08
+    box(0.03, w - 0.03, -h + 0.03, -0.03, 0.0, slab, M["fresh"])
+    top = 1.45
+    t = 0.06
+
+    def spots(length):
+        n = max(1, int(math.ceil((length - 0.3) / 1.6)))
+        return [0.15 + (length - 0.3) * i / n for i in range(n + 1)]
+
+    xs, ys = spots(w), [-v for v in spots(h)]
+    posts = set()
+    for x in xs:
+        posts.add((x, ys[0]))
+        posts.add((x, ys[-1]))
+    for y in ys:
+        posts.add((xs[0], y))
+        posts.add((xs[-1], y))
+    for x, y in sorted(posts):
+        # The front posts stop short: the frame is half up.
+        height = top if (y == ys[0] or x == xs[0]) else top * 0.62
+        box(x - t, x + t, y - t, y + t, slab, height, M["primer"])
+        box(x - 0.11, x + 0.11, y - 0.11, y + 0.11, slab, slab + 0.03, M["dark"])
+    # Beams along the north and the west edge, a cross beam at the east end.
+    box(xs[0] - t, xs[-1] + t, ys[0] - 0.05, ys[0] + 0.05, top - 0.12, top, M["primer"])
+    box(xs[0] - 0.05, xs[0] + 0.05, ys[-1] - t, ys[0] + t, top - 0.12, top, M["primer"])
+    box(xs[-1] - 0.05, xs[-1] + 0.05, (ys[0] + ys[-1]) / 2, ys[0] + t, top - 0.12, top, M["primer"])
+    # A brace in the north wall.
+    cyl((xs[0], ys[0], slab + 0.1), (xs[1], ys[0], top - 0.15), 0.025, M["primer"], 12)
+    # A stack of sheets near the front, pipes along the back, a crate.
+    sx, sy = w * 0.30, -h + 0.45
+    for i in range(6):
+        d = 0.012 * (i % 2)
+        box(sx - 0.38 + d, sx + 0.38 + d, sy - 0.26, sy + 0.26, slab + 0.035 * i, slab + 0.035 * (i + 1) - 0.004,
+            M["steel"])
+    py = ys[0] - 0.55
+    for i, (dz, dy) in enumerate(((0, 0), (0, 0.13), (0, 0.26), (0.11, 0.065), (0.11, 0.195))):
+        cyl((xs[0] + 0.35, py - dy, slab + 0.06 + dz), (xs[-1] - 0.45, py - dy, slab + 0.06 + dz), 0.06, M["cold"], 20)
+    cx, cy = w - 0.55, -h + 0.5
+    box(cx - 0.22, cx + 0.22, cy - 0.18, cy + 0.18, slab, slab + 0.30, M["wood"])
+    box(cx - 0.24, cx + 0.24, cy - 0.20, cy + 0.20, slab + 0.28, slab + 0.31, M["wood"])
+
+
 def build_boiler(facing):
     # Front to the south: x 0..3, y -2..0. A brick furnace with the steel
     # drum on it, the chimney behind on the right, the hot water tank in
@@ -838,3 +888,10 @@ for kind in ("petrol", "gas", "coal"):
 # turbine 270 (steam inlet west, shaft east), generator 0 (shaft west,
 # on the turbine's shaft line; 90 was wrong: its shaft looked south), boiler 0.
 shoot("station_scene", build_station_scene, 700, 0, width=1100, centre=(4.5, -1.0), scale=1, samples=32)
+# Construction sites (DelHeat.SITE_PLANS): as a boiler 3 x 2 / 2 x 3, as a
+# turbine set 5 x 2 / 2 x 5, as an intake 2 x 2.
+shoot("site_S", lambda: build_site(3, 2), 384, 32, True)
+shoot("site_E", lambda: build_site(2, 3), 384, 32, True)
+shoot("site_turbine_E", lambda: build_site(5, 2), 640, -96, True, levels=5)
+shoot("site_turbine_S", lambda: build_site(2, 5), 640, -96, True, levels=5)
+shoot("site_intake", lambda: build_site(2, 2), 384, 32, True)

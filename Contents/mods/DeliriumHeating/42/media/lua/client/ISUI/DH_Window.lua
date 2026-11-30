@@ -101,6 +101,8 @@ function DH_Window:createChildren()
 		button.pipe = name
 		table.insert(self.millBtns, button)
 	end
+	self.deliverBtn = self:addButton(getText("IGUI_DelHeat_SiteDeliverBtn"), DH_Window.onDeliver)
+	self.finishBtn = self:addButton(getText("IGUI_DelHeat_SiteFinishBtn"), DH_Window.onFinish)
 	self.removeBtn = self:addButton(getText("IGUI_DelHeat_Dismantle"), DH_Window.onRemove)
 	self:refresh()
 end
@@ -336,6 +338,76 @@ function DH_Window:turbine(d, y)
 	return y
 end
 
+local function hasMask(player)
+	return player:getInventory():getAllEvalRecurse(function(item)
+		return item:hasTag(ItemTag.WELDING_MASK) or item:getType() == "WeldingMask"
+	end):size() > 0
+end
+
+-- A construction site: what it is for, every material carried in of what it
+-- needs (and how many the player has on them), the skills of the finishing;
+-- carry in, finish.
+function DH_Window:site(d, y)
+	local plan = d.name and DelHeat.SITE_PLANS[d.name]
+	if not plan then return self:addLine(y, getText("IGUI_DelHeat_NoRecord"), RED) end
+	local right = self.width - PAD
+	local admin = DelHeat.isAdmin(self.player)
+	y = self:addLine(y, getText("IGUI_DelHeat_SiteOf", getText("IGUI_DelHeat_Kind_" .. d.name)))
+	y = y + 2
+	local have = type(d.have) == "table" and d.have or {}
+	local complete, moving = true, 0
+	for i, entry in ipairs(plan.needs) do
+		local got = tonumber(have[i]) or 0
+		local label = entry.label and getText(entry.label) or getItemNameFromFullType(entry.types[1])
+		if entry.uses then label = getText("IGUI_DelHeat_SiteUses", label) end
+		local text = getText("IGUI_DelHeat_SiteNeed", label, tostring(got), tostring(entry.count))
+		if got < entry.count then
+			complete = false
+			local onYou = DelHeat.needOnPlayer(self.player, entry)
+			if onYou > 0 then
+				text = text .. "   " .. getText("IGUI_DelHeat_SiteOnYou", tostring(onYou))
+				moving = moving + math.min(onYou, entry.count - got)
+			end
+		end
+		y = self:addLine(y, text, got >= entry.count and GREEN or WHITE)
+	end
+	y = y + 2
+	local names, skillWhy = {}, nil
+	for _, skill in ipairs(plan.skills or {}) do
+		local perkName = getText("IGUI_perks_" .. skill[1])
+		table.insert(names, perkName .. " " .. tostring(skill[2]))
+		if not skillWhy and self.player:getPerkLevel(Perks.FromString(skill[1])) < skill[2] then
+			skillWhy = getText("IGUI_DelHeat_SiteSkill", tostring(skill[2]), perkName)
+		end
+	end
+	y = self:addLine(y, getText("IGUI_DelHeat_SiteSkills", table.concat(names, ", ")), skillWhy and RED or GREY)
+	local noMask = plan.mask and not hasMask(self.player)
+	if plan.mask then y = self:addLine(y, getText("IGUI_DelHeat_SiteMask"), noMask and RED or GREY) end
+	y = self:addLine(y, getText("IGUI_DelHeat_SiteHint"), GREY)
+	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
+
+	y = y + 4
+	self.siteMoving = moving
+	place(self.deliverBtn, PAD, y, true)
+	enable(self.deliverBtn, moving < 1 and getText("IGUI_DelHeat_SiteNothing") or nil)
+	local why
+	if not admin then
+		local rights = DelHeat.whyNotDismantle(self.player, d.name)
+		if rights then
+			why = getText(rights)
+		elseif not complete then
+			why = getText("IGUI_DelHeat_SiteMissing")
+		elseif skillWhy then
+			why = skillWhy
+		elseif noMask then
+			why = getText("IGUI_DelHeat_SiteNeedMask")
+		end
+	end
+	place(self.finishBtn, right - self.finishBtn.width, y, true)
+	enable(self.finishBtn, why)
+	return y + BUTTON_HGT + 4
+end
+
 -- The pipe mill: power, the sheets the player carries, a button per pipe.
 function DH_Window:mill(d, y)
 	if d.powered then
@@ -448,6 +520,10 @@ function DH_Window:refresh()
 	for _, button in ipairs(self.millBtns) do
 		place(button, 0, 0, false)
 	end
+	place(self.deliverBtn, 0, 0, false)
+	place(self.finishBtn, 0, 0, false)
+	-- A site takes the rights of the part it is built for.
+	if kind == DelHeat.SITE and d and d.name then name = d.name end
 
 	if not d then
 		y = self:addLine(y, getText("IGUI_DelHeat_NoData"), GREY)
@@ -474,6 +550,8 @@ function DH_Window:refresh()
 		y = self:turbine(d, y)
 	elseif kind == DelHeat.STORE then
 		y = self:store(d, y)
+	elseif kind == DelHeat.SITE then
+		y = self:site(d, y)
 	elseif kind == DelHeat.SUPPORT then
 		y = self:addLine(y, getText("IGUI_DelHeat_SupportInfo"), GREY)
 	else
@@ -567,6 +645,22 @@ function DH_Window:onMill(button)
 	local args = { x = at.x, y = at.y, z = at.z, kind = button.pipe, count = sheets }
 	DelHeat.act(self.player, { { x = at.x, y = at.y, z = at.z } }, "mill", args,
 		DelHeat.MILL_TIME * (sheets + 1), true)
+end
+
+-- Carries the materials in: no pipe wrench needed.
+function DH_Window:onDeliver()
+	local at = self:coords()
+	local moving = self.siteMoving or 0
+	if moving < 1 then return end
+	DelHeat.act(self.player, { at }, "siteDeliver", at,
+		math.min(900, DelHeat.SITE_DELIVER_TIME + 4 * moving), true)
+end
+
+function DH_Window:onFinish()
+	local plan = self.data and self.data.name and DelHeat.SITE_PLANS[self.data.name]
+	if not plan then return end
+	local at = self:coords()
+	DelHeat.act(self.player, { at }, "siteFinish", at, plan.time)
 end
 
 function DH_Window:onRemove()

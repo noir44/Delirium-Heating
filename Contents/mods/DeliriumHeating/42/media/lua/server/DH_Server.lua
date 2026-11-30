@@ -13,6 +13,10 @@
 --   intakes = { [anchor] = { powered, by } }
 --   mills   = { [anchor] = { facing, by } }   pipe mills, no part of the network
 --   panels  = { [cell] = { facing, by } }      house power panels (prototype)
+--   turbines = { [anchor] = { facing, running, by } }
+--   stores  = { [anchor] = { facing, type, fuel, by } }   fuel stores
+--   sites   = { [anchor] = { name, facing, have = { [need] = count }, by } }
+--             construction sites (DelHeat.SITE_PLANS)
 --   rads    = { [cell] = facing }
 --   inlets  = { [cell] = facing }
 --   pumps   = { [cell] = true | false }   has power, as last seen
@@ -33,7 +37,7 @@ local MODULE = DelHeat.MODULE
 local PIPE, PUMP, INLET = DelHeat.PIPE, DelHeat.PUMP, DelHeat.INLET
 local RADIATOR, BOILER, INTAKE = DelHeat.RADIATOR, DelHeat.BOILER, DelHeat.INTAKE
 local SUPPORT, TAP, COLD, MILL = DelHeat.SUPPORT, DelHeat.TAP, DelHeat.COLD, DelHeat.MILL
-local PANEL, TURBINE, STORE = DelHeat.PANEL, DelHeat.TURBINE, DelHeat.STORE
+local PANEL, TURBINE, STORE, SITE = DelHeat.PANEL, DelHeat.TURBINE, DelHeat.STORE, DelHeat.SITE
 local HOT_WATER, COLD_WATER = DelHeat.HOT_WATER, DelHeat.COLD_WATER
 
 local Commands = {}
@@ -63,7 +67,7 @@ end
 
 local function state()
 	local s = ModData.getOrCreate(DelHeat.STATE_KEY)
-	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills", "panels", "turbines", "stores" }) do
+	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills", "panels", "turbines", "stores", "sites" }) do
 		if type(s[name]) ~= "table" then s[name] = {} end
 	end
 	return s
@@ -478,6 +482,13 @@ local function wantedSprites(s, x, y, z)
 		local ax, ay = DelHeat.unkey(anchor)
 		return { DelHeat.storeSprite(store.type, store.facing, x - ax, y - ay) }
 	end
+	if kind == SITE then
+		local anchor = s.cells[key]
+		local site = anchor and s.sites[anchor]
+		if not site then return {} end
+		local ax, ay = DelHeat.unkey(anchor)
+		return { DelHeat.siteSprite(DelHeat.siteShape(site.name), site.facing, x - ax, y - ay) }
+	end
 	if kind == MILL then
 		local anchor = s.cells[key]
 		local mill = anchor and s.mills[anchor]
@@ -603,10 +614,73 @@ end
 -- Commands: building
 -- ---------------------------------------------------------------------------
 
--- { x, y, z, kind = "pipe" | "radiator" | "inlet" | "pump" | "boiler" | "intake", facing }
+-- The records of a structure (its part name) anchored at key, over its
+-- cells: placed from its item or finished on a site.
+local function putStructure(s, name, key, facing, cells, by)
+	local storeType = DelHeat.STORE_TYPES[name]
+	local kind
+	if name == "boiler" or name == "steamboiler" then
+		s.boilers[key] = { facing = facing, fuel = 0, water = 0, temp = ambient(), on = false, by = by,
+			model = name == "steamboiler" and "steam" or nil }
+		kind = BOILER
+	elseif name == "turbine" then
+		s.turbines[key] = { facing = facing, running = false, by = by }
+		kind = TURBINE
+	elseif storeType then
+		s.stores[key] = { facing = facing, type = storeType, fuel = 0, by = by }
+		kind = STORE
+	elseif name == "intake" then
+		local x, y, z = DelHeat.unkey(key)
+		local square = getCell():getGridSquare(x, y, z)
+		s.intakes[key] = { powered = square ~= nil and hasPower(square), by = by }
+		kind = INTAKE
+	elseif name == "mill" then
+		s.mills[key] = { facing = facing, by = by }
+		kind = MILL
+	end
+	for _, cell in ipairs(cells) do
+		local ckey = DelHeat.key(cell.x, cell.y, cell.z)
+		s.nodes[ckey], s.cells[ckey] = kind, key
+	end
+end
+
+-- What was carried into a site goes down on its loaded cells, in turn: the
+-- whole items one by one, a need in uses as full drainables (a blowtorch, a
+-- bucket of concrete) and one with the rest.
+local function dropSite(site, cells)
+	local plan = DelHeat.SITE_PLANS[site.name]
+	if not plan or type(site.have) ~= "table" then return end
+	local squares = {}
+	for _, cell in ipairs(cells) do
+		local square = getCell():getGridSquare(cell.x, cell.y, cell.z)
+		if square then table.insert(squares, square) end
+	end
+	if #squares == 0 then return end
+	local dropped = 0
+	for i, entry in ipairs(plan.needs) do
+		local count = math.floor(tonumber(site.have[i]) or 0)
+		while count > 0 do
+			local item = instanceItem(entry.types[1])
+			if not item then break end
+			if entry.uses and item:IsDrainable() then
+				local uses = math.min(count, math.max(1, item:getMaxUses()))
+				item:setCurrentUses(uses)
+				count = count - uses
+			else
+				count = count - 1
+			end
+			dropped = dropped + 1
+			local square = squares[(dropped - 1) % #squares + 1]
+			square:AddWorldInventoryItem(item, ZombRandFloat(0.1, 0.9), ZombRandFloat(0.1, 0.9), 0)
+		end
+	end
+	log(string.format("Site of %s taken apart: %d items dropped", tostring(site.name), dropped))
+end
+
+-- { x, y, z, kind = "pipe" | "radiator" | "inlet" | "pump" | "boiler" | "intake", facing, site }
 -- For a boiler and an intake the clicked cell is the one next to the
 -- anchor's south-east: the middle of a boiler's front, the near corner of
--- an intake.
+-- an intake. site = true: a construction site of the part (no item taken).
 function Commands.place(player, args)
 	local x, y, z = coords(args)
 	local name = args.kind
@@ -619,6 +693,8 @@ function Commands.place(player, args)
 	local storeType = DelHeat.STORE_TYPES[name]
 	local structure = name == "boiler" or name == "steamboiler" or name == "intake" or name == "mill" or name == "turbine"
 		or storeType ~= nil
+	-- args.site: a construction site of the part instead of the part itself.
+	local site = args.site == true and DelHeat.SITE_PLANS[name] ~= nil
 	local facing, size, cells
 	if name == "boiler" or name == "steamboiler" or name == "mill" or storeType then
 		facing = oneOf(DelHeat.BOILER_FACINGS, args.facing)
@@ -660,34 +736,27 @@ function Commands.place(player, args)
 	if who == "player" then
 		if not near(player, x, y, z, size) then return notify(player, "IGUI_DelHeat_ComeCloser") end
 		if name == "intake" and not waterNear(x, y, z, size) then return notify(player, "IGUI_DelHeat_NeedWater") end
-		if takeItems(player, itemType, 1) < 1 then return notify(player, "IGUI_DelHeat_NeedItem") end
+		if not site and takeItems(player, itemType, 1) < 1 then return notify(player, "IGUI_DelHeat_NeedItem") end
 	end
 
 	local key = DelHeat.key(x, y, z)
-	if name == "boiler" or name == "steamboiler" then
-		s.boilers[key] = { facing = facing, fuel = 0, water = 0, temp = ambient(), on = false, by = player:getUsername(),
-			model = name == "steamboiler" and "steam" or nil }
-	elseif name == "turbine" then
-		s.turbines[key] = { facing = facing, running = false, by = player:getUsername() }
-	elseif storeType then
-		s.stores[key] = { facing = facing, type = storeType, fuel = 0, by = player:getUsername() }
-	elseif name == "intake" then
-		s.intakes[key] = { powered = hasPower(getCell():getGridSquare(x, y, z)), by = player:getUsername() }
-	elseif name == "mill" then
-		s.mills[key] = { facing = facing, by = player:getUsername() }
+	if site then
+		s.sites[key] = { name = name, facing = facing or "S", have = {}, by = player:getUsername() }
+		for _, cell in ipairs(cells) do
+			local ckey = DelHeat.key(cell.x, cell.y, cell.z)
+			s.nodes[ckey], s.cells[ckey] = SITE, key
+		end
+		redrawAround(s, cells)
+		changed(s)
+		notify(player, "IGUI_DelHeat_SiteLaid")
+		log(string.format("Site laid: %s (%s) %s at %s", player:getUsername(), who, name, key))
+		return
 	end
+	if structure then putStructure(s, name, key, facing, cells, player:getUsername()) end
 	for _, cell in ipairs(cells) do
 		local ckey = DelHeat.key(cell.x, cell.y, cell.z)
-		if name == "boiler" or name == "steamboiler" then
-			s.nodes[ckey], s.cells[ckey] = BOILER, key
-		elseif name == "turbine" then
-			s.nodes[ckey], s.cells[ckey] = TURBINE, key
-		elseif storeType then
-			s.nodes[ckey], s.cells[ckey] = STORE, key
-		elseif name == "intake" then
-			s.nodes[ckey], s.cells[ckey] = INTAKE, key
-		elseif name == "mill" then
-			s.nodes[ckey], s.cells[ckey] = MILL, key
+		if structure then
+			-- putStructure took the cells.
 		elseif name == "pump" then
 			s.nodes[ckey] = PUMP
 			s.pumps[ckey] = hasPower(getCell():getGridSquare(x, y, z))
@@ -820,11 +889,21 @@ function Commands.remove(player, args)
 	local kind = s.nodes[key]
 	-- Sprites without a record are the admin's to clear.
 	if not kind and not DelHeat.isAdmin(player) then return end
-	local who = builderOf(player, DelHeat.NAME[kind or PIPE])
-	if not who then return end
 	local cells = { { x = x, y = y, z = z } }
 	local anchor, size = s.cells[key], nil
-	if anchor and s.boilers[anchor] then
+	-- The part's name: the rights it takes and the item it gives back. The
+	-- station's boiler and the stores are parts of their own; a site gives
+	-- back what was carried in instead of an item.
+	local partName = DelHeat.NAME[kind or PIPE]
+	local site = anchor and s.sites[anchor]
+	if anchor and s.boilers[anchor] and s.boilers[anchor].model == "steam" then partName = "steamboiler" end
+	if anchor and s.stores[anchor] then partName = DelHeat.STORE_NAMES[s.stores[anchor].type] or "petroltank" end
+	if site then partName = site.name end
+	local who = builderOf(player, partName)
+	if not who then return end
+	if site then
+		size = DelHeat.siteSize(DelHeat.siteShape(site.name), site.facing)
+	elseif anchor and s.boilers[anchor] then
 		size = DelHeat.sizeOf(BOILER, s.boilers[anchor].facing)
 	elseif anchor and s.intakes[anchor] then
 		size = DelHeat.sizeOf(INTAKE)
@@ -840,7 +919,9 @@ function Commands.remove(player, args)
 		local node = DelHeat.nodeAt(square)
 		if not kind and (not node or who ~= "admin") then return end
 		anchor = nil
-		if not kind and (node.kind == BOILER or node.kind == INTAKE or node.kind == MILL or node.kind == TURBINE
+		if not kind and node.kind == SITE then
+			anchor, size = node.key, DelHeat.siteSize(node.model, node.facing)
+		elseif not kind and (node.kind == BOILER or node.kind == INTAKE or node.kind == MILL or node.kind == TURBINE
 			or node.kind == STORE) then
 			anchor, size = node.key, DelHeat.sizeOf(node.kind, node.facing)
 		end
@@ -858,17 +939,16 @@ function Commands.remove(player, args)
 			end
 		end
 	end
-	-- The item it gives back: the station's boiler is a boiler of its own.
-	local itemName = kind and DelHeat.NAME[kind]
-	if anchor and s.boilers[anchor] and s.boilers[anchor].model == "steam" then itemName = "steamboiler" end
-	if anchor and s.stores[anchor] then itemName = DelHeat.STORE_NAMES[s.stores[anchor].type] end
+	local itemName = kind and not site and partName or nil
 	local wasPower = kind == PANEL or kind == TURBINE
+	if site then dropSite(site, cells) end
 	if anchor then
 		s.boilers[anchor] = nil
 		s.intakes[anchor] = nil
 		s.mills[anchor] = nil
 		s.turbines[anchor] = nil
 		s.stores[anchor] = nil
+		s.sites[anchor] = nil
 	end
 	local onSquare = DelHeat.nodeAt(square)
 	if kind == PANEL or (not kind and onSquare and onSquare.kind == PANEL) then dropPanel(square) end
@@ -1136,6 +1216,19 @@ function Commands.info(player, args)
 			out.boilers = n.reached[anchor] or 0
 			out.by = intake.by
 		end
+	elseif kind == SITE then
+		local anchor = s.cells[key]
+		local site = anchor and s.sites[anchor]
+		local plan = site and DelHeat.SITE_PLANS[site.name]
+		out.key = anchor or key
+		if plan then
+			out.name, out.facing, out.by = site.name, site.facing, site.by
+			local have = {}
+			for i, _ in ipairs(plan.needs) do
+				have[i] = math.floor(tonumber(site.have and site.have[i]) or 0)
+			end
+			out.have = have
+		end
 	elseif kind == STORE then
 		local anchor = s.cells[key]
 		local store = anchor and s.stores[anchor]
@@ -1296,6 +1389,159 @@ function Commands.load(player, args)
 	else
 		notify(player, "IGUI_DelHeat_NoRoom")
 	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Construction sites
+-- ---------------------------------------------------------------------------
+
+-- The site under the cell: record, anchor, plan, footprint; nil when none.
+local function siteAt(s, args)
+	local x, y, z = coords(args)
+	if not x then return nil end
+	local anchor = s.cells[DelHeat.key(x, y, z)]
+	local site = anchor and s.sites[anchor]
+	local plan = site and DelHeat.SITE_PLANS[site.name]
+	if not plan then return nil end
+	if type(site.have) ~= "table" then site.have = {} end
+	return site, anchor, plan, DelHeat.siteSize(DelHeat.siteShape(site.name), site.facing)
+end
+
+-- { x, y, z (any cell of a site) }: the player's materials the site still
+-- needs go into it, as many as it takes. Anybody may carry them in.
+function Commands.siteDeliver(player, args)
+	local s = state()
+	local site, anchor, plan, size = siteAt(s, args)
+	if not site then return end
+	local ax, ay, az = DelHeat.unkey(anchor)
+	if not near(player, ax, ay, az, size) then return notify(player, "IGUI_DelHeat_ComeCloser") end
+	local inventory = player:getInventory()
+	local moved = 0
+	for i, entry in ipairs(plan.needs) do
+		local still = entry.count - (tonumber(site.have[i]) or 0)
+		if still > 0 then
+			local items = inventory:getAllEvalRecurse(function(item)
+				return DelHeat.needTakes(entry, item)
+			end)
+			for j = 0, items:size() - 1 do
+				if still <= 0 then break end
+				local item = items:get(j)
+				local took = 0
+				if entry.uses then
+					took = math.min(still, item:getCurrentUses())
+					for _ = 1, took do
+						item:UseAndSync()
+					end
+				else
+					local container = item:getContainer() or inventory
+					player:removeFromHands(item)
+					container:DoRemoveItem(item)
+					sendRemoveItemFromContainer(container, item)
+					took = 1
+				end
+				still = still - took
+				site.have[i] = (tonumber(site.have[i]) or 0) + took
+				moved = moved + took
+			end
+		end
+	end
+	if moved > 0 then
+		notify(player, "IGUI_DelHeat_SiteDelivered", tostring(moved))
+		log(string.format("Site: %s carried %d into %s at %s", player:getUsername(), moved, site.name, anchor))
+	else
+		notify(player, "IGUI_DelHeat_SiteNothing")
+	end
+	reply(player, "refresh")
+end
+
+local function hasMask(player)
+	return player:getInventory():getAllEvalRecurse(function(item)
+		return item:hasTag(ItemTag.WELDING_MASK) or item:getType() == "WeldingMask"
+	end):size() > 0
+end
+
+-- { x, y, z (any cell of a site) }: with every material in, the site becomes
+-- its structure. A player needs the rights of the part, a pipe wrench, the
+-- skills and (where the plan says) a welding mask, and gets the experience;
+-- an admin finishes any site at once.
+function Commands.siteFinish(player, args)
+	local s = state()
+	local site, anchor, plan, size = siteAt(s, args)
+	if not site then return end
+	local who = builderOf(player, site.name)
+	if not who then return end
+	local ax, ay, az = DelHeat.unkey(anchor)
+	if who == "player" then
+		if not near(player, ax, ay, az, size) then return notify(player, "IGUI_DelHeat_ComeCloser") end
+		for i, entry in ipairs(plan.needs) do
+			if (tonumber(site.have[i]) or 0) < entry.count then return notify(player, "IGUI_DelHeat_SiteMissing") end
+		end
+		for _, skill in ipairs(plan.skills or {}) do
+			if player:getPerkLevel(Perks.FromString(skill[1])) < skill[2] then
+				return notify(player, "IGUI_DelHeat_SiteSkill", tostring(skill[2]), "IGUI_perks_" .. skill[1])
+			end
+		end
+		if plan.mask and not hasMask(player) then return notify(player, "IGUI_DelHeat_SiteNeedMask") end
+	end
+	local cells = structCells(ax, ay, az, size)
+	s.sites[anchor] = nil
+	for _, cell in ipairs(cells) do
+		local ckey = DelHeat.key(cell.x, cell.y, cell.z)
+		s.nodes[ckey], s.cells[ckey] = nil, nil
+	end
+	putStructure(s, site.name, anchor, site.facing, cells, player:getUsername())
+	if who == "player" then
+		for _, xp in ipairs(plan.xp or {}) do
+			addXp(player, Perks.FromString(xp[1]), xp[2])
+		end
+	end
+	redrawAround(s, cells)
+	changed(s)
+	if site.name == "turbine" and DelHeat.powerChanged then DelHeat.powerChanged() end
+	notify(player, "IGUI_DelHeat_SiteBuilt")
+	log(string.format("Site finished: %s (%s) %s at %s", player:getUsername(), who, site.name, anchor))
+end
+
+-- ---------------------------------------------------------------------------
+-- A petrol tank filled from a vehicle
+-- ---------------------------------------------------------------------------
+
+-- { x, y, z (any cell of a petrol tank), vehicle (id), part (id) }: pumps the
+-- petrol of the vehicle's tank (a tanker's storage or its own fuel tank)
+-- over until the store is full or the tank empty. Anybody may do it, as
+-- anybody may load fuel; the vehicle stands within VEHICLE_REACH.
+function Commands.pumpVehicle(player, args)
+	local s = state()
+	local x, y, z = coords(args)
+	if not x then return end
+	local anchor = s.cells[DelHeat.key(x, y, z)]
+	local store = anchor and s.stores[anchor]
+	if not store or store.type ~= "petrol" then return end
+	local ax, ay, az = DelHeat.unkey(anchor)
+	local size = DelHeat.sizeOf(STORE, store.facing)
+	if not near(player, ax, ay, az, size) then return notify(player, "IGUI_DelHeat_ComeCloser") end
+	local vehicle = getVehicleById(tonumber(args.vehicle) or -1)
+	local part = vehicle and vehicle:getPartById(tostring(args.part))
+	if not part or not part:isContainer() or not DelHeat.VEHICLE_FUEL[part:getContainerContentType()] then
+		return notify(player, "IGUI_DelHeat_PumpNoVehicle")
+	end
+	if DelHeat.distanceTo(ax, ay, size, vehicle:getX(), vehicle:getY()) > DelHeat.VEHICLE_REACH then
+		return notify(player, "IGUI_DelHeat_PumpNoVehicle")
+	end
+	local perLitre = DelHeat.petrolPerLitre()
+	if perLitre <= 0 then return end
+	local room = DelHeat.storeCapacity() - (tonumber(store.fuel) or 0)
+	local inTank = part:getContainerContentAmount()
+	local litres = math.min(inTank, room / perLitre)
+	if room <= 0.01 then return notify(player, "IGUI_DelHeat_PumpFull") end
+	if litres < 0.1 then return notify(player, "IGUI_DelHeat_PumpEmpty") end
+	part:setContainerContentAmount(inTank - litres)
+	vehicle:transmitPartModData(part)
+	store.fuel = (tonumber(store.fuel) or 0) + litres * perLitre
+	pushStatus(s)
+	notify(player, "IGUI_DelHeat_PumpDone", tostring(round1(litres)), tostring(round1(store.fuel)))
+	log(string.format("Pumped: %s %.1f l from vehicle %s (%s) into the store at %s, now %.1f", player:getUsername(),
+		litres, tostring(args.vehicle), tostring(args.part), anchor, store.fuel))
 end
 
 -- The client asks for the picture after it connects.

@@ -57,12 +57,17 @@ STRUCTURES = {"boiler_S": (22, 3, 2), "boiler_E": (28, 2, 3), "intake": (34, 2, 
               "turbine_E": (108, 5, 2), "turbine_S": (118, 2, 5),
               "store_petrol_S": (128, 3, 2), "store_petrol_E": (134, 2, 3),
               "store_gas_S": (140, 3, 2), "store_gas_E": (146, 2, 3),
-              "store_coal_S": (152, 3, 2), "store_coal_E": (158, 2, 3)}
+              "store_coal_S": (152, 3, 2), "store_coal_E": (158, 2, 3),
+              # construction sites: as a boiler, as a turbine set, as an intake
+              "site_S": (168, 3, 2), "site_E": (174, 2, 3),
+              "site_turbine_E": (180, 5, 2), "site_turbine_S": (190, 2, 5),
+              "site_intake": (200, 2, 2)}
 # The render of a structure: its side in 2x pixels, the anchor frame's
 # left edge, how many cells the mask tells apart. A turbine set is 5 long:
 # a 640 render with the anchor cell's centre 96 px above the middle
 # (render_heat.py), five mask levels.
-RENDER = {"turbine_E": (640, 256, 5), "turbine_S": (640, 256, 5)}
+RENDER = {"turbine_E": (640, 256, 5), "turbine_S": (640, 256, 5),
+          "site_turbine_E": (640, 256, 5), "site_turbine_S": (640, 256, 5)}
 SOLID = {"solidtrans": "", "BlocksPlacement": ""}
 
 
@@ -231,7 +236,7 @@ def tiles_json():
     for i in range(len(LAMP_VARIANTS) * 2):
         # As the vanilla transformers.
         add(LAMP_FIRST + i, {"BlocksPlacement": "", "alwaysDraw": ""})
-    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 21, "tiles": tiles}
+    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 26, "tiles": tiles}
     with open(os.path.join(HERE, "tiles.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(spec, indent=2) + "\n")
 

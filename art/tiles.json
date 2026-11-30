@@ -2,7 +2,7 @@
   "pack": "delheat",
   "tileset": "delheat_01",
   "columns": 8,
-  "rows": 21,
+  "rows": 26,
   "tiles": [
     {
       "index": 0,
@@ -901,6 +901,294 @@
     {
       "index": 163,
       "png": "frames/delheat_01_163.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 168,
+      "png": "frames/delheat_01_168.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 169,
+      "png": "frames/delheat_01_169.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 170,
+      "png": "frames/delheat_01_170.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 171,
+      "png": "frames/delheat_01_171.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 172,
+      "png": "frames/delheat_01_172.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 173,
+      "png": "frames/delheat_01_173.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 174,
+      "png": "frames/delheat_01_174.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 175,
+      "png": "frames/delheat_01_175.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 176,
+      "png": "frames/delheat_01_176.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 177,
+      "png": "frames/delheat_01_177.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 178,
+      "png": "frames/delheat_01_178.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 179,
+      "png": "frames/delheat_01_179.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 180,
+      "png": "frames/delheat_01_180.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 181,
+      "png": "frames/delheat_01_181.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 182,
+      "png": "frames/delheat_01_182.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 183,
+      "png": "frames/delheat_01_183.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 184,
+      "png": "frames/delheat_01_184.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 185,
+      "png": "frames/delheat_01_185.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 186,
+      "png": "frames/delheat_01_186.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 187,
+      "png": "frames/delheat_01_187.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 188,
+      "png": "frames/delheat_01_188.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 189,
+      "png": "frames/delheat_01_189.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 190,
+      "png": "frames/delheat_01_190.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 191,
+      "png": "frames/delheat_01_191.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 192,
+      "png": "frames/delheat_01_192.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 193,
+      "png": "frames/delheat_01_193.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 194,
+      "png": "frames/delheat_01_194.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 195,
+      "png": "frames/delheat_01_195.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 196,
+      "png": "frames/delheat_01_196.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 197,
+      "png": "frames/delheat_01_197.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 198,
+      "png": "frames/delheat_01_198.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 199,
+      "png": "frames/delheat_01_199.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 200,
+      "png": "frames/delheat_01_200.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 201,
+      "png": "frames/delheat_01_201.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 202,
+      "png": "frames/delheat_01_202.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 203,
+      "png": "frames/delheat_01_203.png",
       "props": {
         "solidtrans": "",
         "BlocksPlacement": ""

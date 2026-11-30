@@ -250,14 +250,16 @@ module DelHeat
 		xpAward = MetalWelding:80;Electricity:80,
 		inputs
 		{
-			item 20 [Base.SheetMetal],
-			item 10 [Base.MetalPipe],
-			item 10 [Base.MetalBar],
-			item 4 [Base.EngineParts],
-			item 20 [Base.ElectricWire],
-			item 20 [Base.ElectronicsScrap],
-			item 30 [Base.NutsBolts],
-			item 10 [Base.BlowTorch],
+			item 80 [Base.SheetMetal],
+			item 25 [Base.MetalPipe],
+			item 25 [Base.MetalBar],
+			item 40 [Base.EngineParts],
+			item 50 [Base.ElectricWire],
+			item 50 [Base.ElectronicsScrap],
+			item 120 [Base.NutsBolts],
+			item 50 [Base.BlowTorch],
+			/* a bucket of concrete holds 4 uses: 40 uses = 10 full buckets */
+			item 40 tags[base:concrete],
 			item 1 tags[base:weldingmask] mode:keep,
 		}
 		outputs

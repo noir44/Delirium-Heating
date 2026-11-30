@@ -509,6 +509,19 @@ def build_steam_boiler(facing):
         fit_model("station_boiler", 0, 0, 2, 3, 90)
 
 
+def build_store(kind, facing):
+    # A fuel store of the station's boiler (Meshy: store_petrol, store_gas,
+    # store_coal; concepts store_petrol_2, store_gas_2, store_coal_1), as big
+    # as the boiler: long side along x to the south, along y to the east.
+    # The coal feeder's hopper is tall: at most 2.2 high, or its top leaves
+    # the frame.
+    height = 2.2 if kind == "coal" else None
+    if facing == "S":
+        fit_model("store_" + kind, 0, 0, 3, 2, 0, height=height)
+    else:
+        fit_model("store_" + kind, 0, 0, 2, 3, 90, height=height)
+
+
 def build_turbine_set(facing):
     # Turbine and generator on one foundation, 5 x 2: shaft along x with the
     # generator at the east end ("E"), or the same turned to run along y with
@@ -817,6 +830,10 @@ for facing in ("S", "E"):
     shoot("steamboiler_" + facing, lambda: build_steam_boiler(facing), 384, 32, True)
 for facing in ("E", "S"):
     shoot("turbine_" + facing, lambda: build_turbine_set(facing), 640, -96, True, levels=5)
+# Fuel stores of the station's boiler: 3 x 2 as the boiler.
+for kind in ("petrol", "gas", "coal"):
+    for facing in ("S", "E"):
+        shoot("store_%s_%s" % (kind, facing), lambda: build_store(kind, facing), 384, 32, True)
 # Station preview. The models' turns, chosen on the renders (2026-11-30):
 # turbine 270 (steam inlet west, shaft east), generator 0 (shaft west,
 # on the turbine's shaft line; 90 was wrong: its shaft looked south), boiler 0.

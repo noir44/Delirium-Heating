@@ -54,7 +54,10 @@ RADIATOR = {"N": 18, "W": 19, "S": 20, "E": 21}
 STRUCTURES = {"boiler_S": (22, 3, 2), "boiler_E": (28, 2, 3), "intake": (34, 2, 2),
               "pipemill_S": (67, 2, 2), "pipemill_E": (71, 2, 2),
               "steamboiler_S": (96, 3, 2), "steamboiler_E": (102, 2, 3),
-              "turbine_E": (108, 5, 2), "turbine_S": (118, 2, 5)}
+              "turbine_E": (108, 5, 2), "turbine_S": (118, 2, 5),
+              "store_petrol_S": (128, 3, 2), "store_petrol_E": (134, 2, 3),
+              "store_gas_S": (140, 3, 2), "store_gas_E": (146, 2, 3),
+              "store_coal_S": (152, 3, 2), "store_coal_E": (158, 2, 3)}
 # The render of a structure: its side in 2x pixels, the anchor frame's
 # left edge, how many cells the mask tells apart. A turbine set is 5 long:
 # a 640 render with the anchor cell's centre 96 px above the middle
@@ -228,7 +231,7 @@ def tiles_json():
     for i in range(len(LAMP_VARIANTS) * 2):
         # As the vanilla transformers.
         add(LAMP_FIRST + i, {"BlocksPlacement": "", "alwaysDraw": ""})
-    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 16, "tiles": tiles}
+    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 21, "tiles": tiles}
     with open(os.path.join(HERE, "tiles.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(spec, indent=2) + "\n")
 
@@ -271,6 +274,9 @@ def main():
     icon(assemble("pipemill_S"), "PipeMill")
     icon(assemble("steamboiler_S"), "SteamBoiler")
     icon(assemble("turbine_E"), "TurbineSet")
+    icon(assemble("store_petrol_S"), "PetrolTank")
+    icon(assemble("store_gas_S"), "GasTank")
+    icon(assemble("store_coal_S"), "CoalFeeder")
     icon(frame(PANEL["S"]), "PowerPanel")
     # The utility pole: the top of a vanilla pole, crossarm and all.
     pole = Image.new("RGBA", (128, 640), (0, 0, 0, 0))

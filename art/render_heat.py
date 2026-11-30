@@ -403,6 +403,68 @@ def build_pipemill(degrees=0):
     print("PIPEMILL size", round((hi.x - lo.x) * k, 3), round((hi.y - lo.y) * k, 3), round((hi.z - lo.z) * k, 3))
 
 
+# ---------------------------------------------------------------------------
+# Electricity: Meshy poles and panel (concepts art/concept/power_pole_*,
+# junction_pole_*, house_panel_*), the wires
+# ---------------------------------------------------------------------------
+
+POLE_H = LEVEL + 1.95    # the pole stands two levels: its top is on the level above
+POLE_THIN = 0.8          # the model's pole is thick for a cell: thinner across
+WIRE_R = 0.014
+
+
+def build_pole(name, degrees, at=(0.5, -0.5)):
+    # Crossarm along x as the model comes; degrees 90 turns it along y (the
+    # line runs along x then). Returns the wire height and the half spread of
+    # the outer insulators.
+    obj = load_model(name)
+    obj.data.transform(Matrix.Rotation(math.radians(degrees), 4, "Z"))
+    lo, hi = bounds(obj)
+    k = POLE_H / (hi.z - lo.z)
+    obj.matrix_world = (Matrix.Translation(Vector((at[0], at[1], 0.0)))
+                        @ Matrix.Diagonal(Vector((k * POLE_THIN, k * POLE_THIN, k, 1)))
+                        @ Matrix.Translation(Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z))))
+    spread = max(hi.x - lo.x, hi.y - lo.y) / 2 * k * POLE_THIN * 0.88
+    return POLE_H - 0.06, spread
+
+
+def build_house_panel(degrees, at=(0.5, -0.5)):
+    # The Meshy panel on the outside of the wall at the north edge of its
+    # cell (turned for the other walls), the service mast up to 1.8.
+    obj = load_model("house_panel")
+    lo, hi = bounds(obj)
+    k = 1.5 / (hi.z - lo.z)
+    ky = k * 0.6
+    obj.matrix_world = (turn_about((at[0], at[1], 0), degrees)
+                        @ Matrix.Translation(Vector((at[0], at[1] + 0.5 - 0.01, 0.3)))
+                        @ Matrix.Diagonal(Vector((k * 0.9, ky, k, 1)))
+                        @ Matrix.Translation(Vector((-(lo.x + hi.x) / 2, -hi.y, -lo.z))))
+    return Vector((at[0], at[1] + 0.5 - 0.01 - (hi.y - lo.y) * ky * 0.25, 1.8))
+
+
+def wire(p1, p2):
+    cyl(p1, p2, WIRE_R, M["dark"], 8)
+
+
+def build_power_scene():
+    # How a line looks in game: poles along the row y 6, the junction pole
+    # in the middle with a branch north to the panel of a house. In game every
+    # cell of a wire is its own sprite a level up, straight at one height.
+    # Transparent around: the preview is laid over a ground colour later.
+    box(5.0, 12.0, -4.0, 0.0, 0.0, LEVEL, M["brick"])
+    box(4.9, 12.1, -4.1, 0.1, LEVEL, LEVEL + 0.12, M["soot"])
+    row = -6.5
+    wz, spread = build_pole("power_pole", 90, (1.5, row))
+    build_pole("junction_pole", 90, (8.5, row))
+    build_pole("power_pole", 90, (15.5, row))
+    for dy in (-spread, spread):
+        wire((-4, row + dy, wz), (21, row + dy, wz))
+    mast = build_house_panel(0, (8.5, -4.5))
+    # The drop: one cable from the junction pole to the panel's mast.
+    wire((8.5, row, wz - 0.3), (8.5, mast.y, wz - 0.3))
+    wire((8.5, mast.y, wz - 0.3), mast)
+
+
 def build_boiler(facing):
     # Front to the south: x 0..3, y -2..0. A brick furnace with the steel
     # drum on it, the chimney behind on the right, the hot water tank in
@@ -572,14 +634,21 @@ def mask_material():
     return mat
 
 
-def shoot(name, build, size, drop, with_mask=False):
+def shoot(name, build, size, drop, with_mask=False, width=None, centre=None, scale=SCALE, samples=24):
+    # width: image width in 2x pixels (default square); centre: the point the
+    # camera looks at instead of the anchor cell; scale: render scale.
     if ONLY and name not in ONLY:
         return
     clear()
     ground = stage(size, drop)
+    sc.render.resolution_x = (width or size) * scale
+    sc.render.resolution_y = size * scale
+    if centre:
+        sc.camera.location += Vector((centre[0] - 0.5, centre[1] + 0.5, 0))
+        ground.location = (centre[0], centre[1], 0)
     build()
     sc.cycles.filter_width = 1.5
-    render(os.path.join(OUT, name + "_color.png"), 24)
+    render(os.path.join(OUT, name + "_color.png"), samples)
     if with_mask:
         mask = mask_material()
         ground.is_shadow_catcher = False
@@ -636,3 +705,11 @@ shoot("intake", build_intake, 384, 32, True)
 # turned 90 degrees (coil to the west, pipes out to the east), to the east = 0.
 shoot("pipemill_S", lambda: build_pipemill(90), 384, 32, True)
 shoot("pipemill_E", lambda: build_pipemill(0), 384, 32, True)
+
+# The poles and the panel (not cut into tiles yet): one cell, two levels high.
+shoot("pole_X", lambda: build_pole("power_pole", 90), 512, 224, width=256)
+shoot("pole_Y", lambda: build_pole("power_pole", 0), 512, 224, width=256)
+shoot("junction_X", lambda: build_pole("junction_pole", 90), 512, 224, width=256)
+shoot("mpanel_N", lambda: build_house_panel(0), 256, 96)
+# A preview of a line in game, 2x pixels as the game draws them.
+shoot("power_scene", build_power_scene, 900, 0, width=1500, centre=(8.5, -3.5), scale=1, samples=32)

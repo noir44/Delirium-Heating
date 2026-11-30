@@ -1,13 +1,15 @@
-# Lists every vanilla electricity_pylon tile on the B42 map: python -I map_pylons.py "<pz>/media/maps/Muldraugh, KY" out.json
+# Lists every tile of a tileset on the B42 map (default electricity_pylon):
+#   python -I map_pylons.py "<pz>/media/maps/Muldraugh, KY" out.json [tileset_prefix]
 # -> [[x, y, z, sprite], ...]. Lot format from javap IsoLot.load: lotheader "LOTH", version, tile names
 # (\n), then width, height, minLevel, maxLevel; lotpack "LOTP", version, chunk count, 32x32 offsets
 # (8 bytes, index = localX*32 + localY), per chunk z, x, y: count (-1 = skip n), room, count-1 tiles.
 import struct, os, sys, glob, json
 D = sys.argv[1]
+PREFIX = sys.argv[3] if len(sys.argv) > 3 else 'electricity_pylon'
 out = []
 for hp in glob.glob(os.path.join(D, '*.lotheader')):
     d = open(hp, 'rb').read()
-    if b'electricity_pylon' not in d:
+    if PREFIX.encode() not in d:
         continue
     cx, cy = map(int, os.path.basename(hp)[:-10].split('_'))
     n = struct.unpack('<i', d[8:12])[0]
@@ -15,7 +17,7 @@ for hp in glob.glob(os.path.join(D, '*.lotheader')):
     for i in range(n):
         e = d.index(b'\n', p); names.append(d[p:e].decode('latin1')); p = e + 1
     w, h, zmin, zmax = struct.unpack('<4i', d[p:p+16])
-    want = {i: nm for i, nm in enumerate(names) if nm.startswith('electricity_pylon')}
+    want = {i: nm for i, nm in enumerate(names) if nm.startswith(PREFIX)}
     L = open(os.path.join(D, 'world_%d_%d.lotpack' % (cx, cy)), 'rb').read()
     for ci in range(32 * 32):
         off = struct.unpack('<i', L[12 + ci*8:16 + ci*8])[0]

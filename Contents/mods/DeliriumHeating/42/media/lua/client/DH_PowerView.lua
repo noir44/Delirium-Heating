@@ -90,7 +90,6 @@ function DH_PowerView:new(player)
 	self.__index = self
 	o.player = player
 	o.playerNum = player:getPlayerNum()
-	o:setConsumeMouseEvents(false)
 	return o
 end
 
@@ -104,6 +103,11 @@ function DH_PowerView.toggle(player)
 	end
 	view = DH_PowerView:new(player)
 	view:initialise()
+	-- setConsumeMouseEvents exists on the Java object only (vanilla
+	-- ISSleepingUI): called on the Lua table it threw and the view never
+	-- showed (2026-11-30).
+	view:instantiate()
+	view.javaObject:setConsumeMouseEvents(false)
 	view:addToUIManager()
 	player:setHaloNote(getText("IGUI_DelHeat_PowerViewOn"), 255, 255, 255, 400)
 end

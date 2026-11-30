@@ -487,12 +487,47 @@ def fit_model(name, x0, y0, w, h, degrees=0, margin=0.08, height=None):
     return k, size
 
 
-def build_station_scene(turbine_deg=270, generator_deg=90, boiler_deg=0):
+def end_centre(obj, east):
+    # The middle (y, z) of the model's east or west end: the last 4 % of its
+    # length, in world space - where a shaft comes out.
+    lo, hi = bounds(obj)
+    cut = 0.04 * (hi.x - lo.x)
+    m = obj.matrix_world
+    pts = [m @ v.co for v in obj.data.vertices if (v.co.x > hi.x - cut if east else v.co.x < lo.x + cut)]
+    ys = [p.y for p in pts]
+    zs = [p.z for p in pts]
+    return (min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2
+
+
+def build_station_scene(turbine_deg=270, generator_deg=0, boiler_deg=0):
     # A preview: the boiler 3 x 2 on the left, the turbine 3 x 2 and the
-    # generator 2 x 2 right against its east end.
+    # generator 2 x 2 at its east end, the two shafts on one axis and
+    # touching (measured: the turbine's shaft comes out of its east end in the
+    # middle, the generator's out of its west end; the generator's plinth
+    # runs on to the east).
     fit_model("station_boiler", 0, 0, 3, 2, boiler_deg)
+    # One concrete foundation under the turbine and the generator, all of
+    # their 5 x 2 cells: the generator's own plinth is 1.35 cells across.
+    slab = 0.08
+    footing = mottled("Footing", (0.30, 0.29, 0.27), (0.24, 0.23, 0.21), 7.0, 0.95, 0.0)
+    box(4.03, 8.97, -1.97, -0.03, 0.0, slab, footing)
     fit_model("station_turbine", 4, 0, 3, 2, turbine_deg)
-    fit_model("station_generator", 7, 0, 2, 2, generator_deg)
+    turbine = made[-1]
+    turbine.matrix_world = Matrix.Translation(Vector((0, 0, slab))) @ turbine.matrix_world
+    bpy.context.view_layer.update()
+    ty, tz = end_centre(turbine, True)
+    tlo, thi = bounds(turbine)
+    t_east = (turbine.matrix_world @ Vector((thi.x, 0, 0))).x
+    gen = load_model("station_generator")
+    gen.data.transform(Matrix.Rotation(math.radians(generator_deg), 4, "Z"))
+    lo, hi = bounds(gen)
+    gy, gz = end_centre(gen, False)
+    # The shaft at the turbine's height: the scale; then west end on the
+    # turbine's east end, shaft on its line.
+    k = (tz - slab) / (gz - lo.z)
+    gen.matrix_world = (Matrix.Translation(Vector((t_east - lo.x * k, ty - gy * k, slab - lo.z * k))) @ Matrix.Scale(k, 4))
+    print("GEN scale", round(k, 3), "size", round((hi.x - lo.x) * k, 2), round((hi.y - lo.y) * k, 2), round((hi.z - lo.z) * k, 2),
+          "x", round(t_east, 2), "-", round(t_east + (hi.x - lo.x) * k, 2), "shaft z", round(tz, 3))
 
 
 def build_boiler(facing):
@@ -744,6 +779,6 @@ shoot("mpanel_N", lambda: build_house_panel(0), 256, 96)
 # A preview of a line in game, 2x pixels as the game draws them.
 shoot("power_scene", build_power_scene, 900, 0, width=1500, centre=(8.5, -3.5), scale=1, samples=32)
 # Station preview. The models' turns, chosen on the renders (2026-11-30):
-# turbine 270 (steam inlet west, shaft east), generator 90 (shaft west,
-# against the turbine), boiler 0 (fire door west, chimney north side).
-shoot("station_scene", lambda: build_station_scene(270, 90, 0), 700, 0, width=1100, centre=(4.5, -1.0), scale=1, samples=32)
+# turbine 270 (steam inlet west, shaft east), generator 0 (shaft west,
+# on the turbine's shaft line; 90 was wrong: its shaft looked south), boiler 0.
+shoot("station_scene", build_station_scene, 700, 0, width=1100, centre=(4.5, -1.0), scale=1, samples=32)

@@ -261,6 +261,12 @@ def main():
     icon(assemble("boiler_S"), "Boiler")
     icon(assemble("pipemill_S"), "PipeMill")
     icon(frame(PANEL["S"]), "PowerPanel")
+    # The utility pole: the top of a vanilla pole, crossarm and all.
+    pole = Image.new("RGBA", (128, 640), (0, 0, 0, 0))
+    for z, index in ((0, 88), (1, 89), (2, 93)):
+        pole.alpha_composite(Image.open(os.path.join(HERE, "vanilla", f"appliances_com_01_{index}.png")).convert("RGBA"),
+                             (0, 384 - z * 192))
+    icon(pole.crop((0, 60, 128, 260)), "PowerPole")
 
     net = scene()
     sheet = Image.new("RGBA", (net.width + len(STRUCTURES) * 384, max(net.height, 384)), (74, 96, 58, 255))

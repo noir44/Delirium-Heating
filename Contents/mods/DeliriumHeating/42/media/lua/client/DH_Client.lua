@@ -413,6 +413,57 @@ local function poleWork(player, x, y, command)
 	DelHeat.act(player, { { x = x, y = y, z = 0 } }, command, { x = x, y = y }, DelHeat.POLE_TIME, true)
 end
 
+-- The pole a wire is being strung from (client side, until the second
+-- pole is picked or the player cancels).
+local wireFrom = nil
+
+local function wireStart(player, x, y)
+	wireFrom = { x = x, y = y }
+	player:setHaloNote(getText("IGUI_DelHeat_WirePickSecond", tostring(DelHeat.WIRE_SPAN)), 255, 255, 255, 400)
+end
+
+local function wireCancel(player)
+	wireFrom = nil
+end
+
+local function wireWork(player, x, y, command)
+	local from = wireFrom
+	if not from then return end
+	wireFrom = nil
+	DelHeat.act(player, { { x = x, y = y, z = 0 } }, command,
+		{ ax = from.x, ay = from.y, bx = x, by = y }, DelHeat.WIRE_TIME, true)
+end
+
+local function wireOptions(sub, player, x, y, why)
+	if not wireFrom then
+		local option = sub:addOption(getText("IGUI_DelHeat_WireFrom"), player, wireStart, x, y)
+		if why then disable(option, why) end
+		return
+	end
+	if wireFrom.x == x and wireFrom.y == y then
+		sub:addOption(getText("IGUI_DelHeat_WireCancel"), player, wireCancel)
+		return
+	end
+	local dir, length = DelHeat.wireDir(wireFrom.x, wireFrom.y, x, y)
+	local need = length and DelHeat.wiresFor(length) or 0
+	local option = sub:addOption(getText("IGUI_DelHeat_WireTo", tostring(length or 0), tostring(need)),
+		player, wireWork, x, y, "wireLink")
+	if why then
+		disable(option, why)
+	elseif not dir then
+		disable(option, "IGUI_DelHeat_WireLine")
+	elseif length > DelHeat.WIRE_SPAN then
+		option.notAvailable = true
+		option.toolTip = tooltip({ getText("IGUI_DelHeat_WireTooLong", tostring(DelHeat.WIRE_SPAN)) })
+	elseif not DelHeat.isAdmin(player) and DelHeat.countOf(player, DelHeat.POLE_WIRE) < need then
+		option.notAvailable = true
+		option.toolTip = tooltip({ getText("IGUI_DelHeat_WireNeed", tostring(need)) })
+	end
+	local off = sub:addOption(getText("IGUI_DelHeat_WireOff"), player, wireWork, x, y, "wireUnlink")
+	if why then disable(off, why) end
+	sub:addOption(getText("IGUI_DelHeat_WireCancel"), player, wireCancel)
+end
+
 local function poleMenu(context, player, x, y)
 	local lamp = DelHeat.poleLamp(x, y)
 	local parent = context:addOption(getText("IGUI_DelHeat_Pole"))
@@ -424,17 +475,48 @@ local function poleMenu(context, player, x, y)
 	local why = whyNotConnect(player)
 	if not lamp then
 		local option = sub:addOption(getText("IGUI_DelHeat_PoleConnect"), player, poleWork, x, y, "poleConnect")
+		local whyConnect = why
 		if not why and not DelHeat.isAdmin(player) and DelHeat.countOf(player, DelHeat.POLE_WIRE) < 1 then
-			why = "IGUI_DelHeat_PoleNeedWire"
+			whyConnect = "IGUI_DelHeat_PoleNeedWire"
 		end
-		if why then disable(option, why) else option.toolTip = tooltip({ getText("IGUI_DelHeat_PoleConnectTip") }) end
+		if whyConnect then
+			disable(option, whyConnect)
+		else
+			option.toolTip = tooltip({ getText("IGUI_DelHeat_PoleConnectTip") })
+		end
 	else
 		local option = sub:addOption(getText("IGUI_DelHeat_PoleDisconnect"), player, poleWork, x, y, "poleDisconnect")
 		if why then disable(option, why) end
 	end
+	wireOptions(sub, player, x, y, why)
 	sub:addOption(getText("IGUI_DelHeat_PoleNetwork"), "poleInfo", DelHeat.send, { x = x, y = y })
+	-- Only a pole of our own comes down; the server says so for a map one.
+	if DelHeat.isAdmin(player) or DelHeat.isService(player, DelHeat.POWER_ACTIVITY) then
+		local option = sub:addOption(getText("IGUI_DelHeat_PoleRemove"), player, poleWork, x, y, "poleRemove")
+		if why then disable(option, why) end
+	end
 	if lamp and DelHeat.isAdmin(player) then
 		sub:addOption(getText("IGUI_DelHeat_PoleSource"), "poleSource", DelHeat.send, { x = x, y = y })
+	end
+end
+
+-- "Put up a utility pole" on the ground: four directions of the line.
+local function polePlace(player, x, y, dir)
+	DelHeat.act(player, { { x = x, y = y, z = 0 } }, "polePlace", { x = x, y = y, dir = dir }, DelHeat.POLE_BUILD_TIME, true)
+end
+
+local function polePlaceMenu(context, player, square)
+	local admin = DelHeat.isAdmin(player)
+	if not admin and DelHeat.countOf(player, DelHeat.POLE_ITEM) < 1 then return end
+	local parent = context:addOption(getText("IGUI_DelHeat_PolePlace"))
+	local sub = ISContextMenu:getNew(context)
+	context:addSubMenu(parent, sub)
+	local why = whyNotConnect(player)
+	if not why and not admin and DelHeat.countOf(player, DelHeat.POWER_TOOL) < 1 then why = "IGUI_DelHeat_NeedHammer" end
+	for _, dir in ipairs(DelHeat.POLE_DIR_ORDER) do
+		local option = sub:addOption(getText("IGUI_DelHeat_PoleDir_" .. dir), player, polePlace,
+			square:getX(), square:getY(), dir)
+		if why then disable(option, why) end
 	end
 end
 
@@ -455,7 +537,11 @@ local function onFill(playerNum, context, worldobjects, test)
 	if not square then return end
 
 	local px, py = poleClicked(worldobjects)
-	if px then poleMenu(context, player, px, py) end
+	if px then
+		poleMenu(context, player, px, py)
+	elseif square:getZ() == 0 then
+		polePlaceMenu(context, player, square)
+	end
 
 	if node then
 		local option = context:addOption(getText("IGUI_DelHeat_Kind_" .. DelHeat.NAME[node.kind]), player,

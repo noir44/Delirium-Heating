@@ -126,6 +126,42 @@ DelHeat.POLE_WIRE = "Base.ElectricWire"
 DelHeat.PANEL_REACH = 10
 DelHeat.POLE_TIME = 300
 
+-- Poles of our own, built of the vanilla pole sprites, for the places the
+-- map has none. By the line they carry, as vanilla sets them: base, middle,
+-- crossarm (levels 0, 1, 2) and the lamp variant.
+--   x  along x (screen down-right)   y  along y (screen down-left)
+--   se the diagonal x + 1, y + 1     ne the diagonal x + 1, y - 1
+DelHeat.POLE_DIRS = {
+	x = { base = 94, mid = 95, arm = 92, lamp = 1 },
+	y = { base = 88, mid = 89, arm = 93, lamp = 3 },
+	se = { base = 88, mid = 89, arm = 90, lamp = 5 },
+	ne = { base = 88, mid = 89, arm = 91, lamp = 7 },
+}
+DelHeat.POLE_DIR_ORDER = { "x", "y", "se", "ne" }
+DelHeat.POLE_ITEM = "DelHeat.PowerPole"
+DelHeat.POWER_TOOL = "Base.Hammer"
+DelHeat.POLE_BUILD_TIME = 600
+-- A wire between two poles: along x, y or a diagonal, at most WIRE_SPAN
+-- cells; one electric wire per WIRE_PER cells.
+DelHeat.WIRE_SPAN = 50
+DelHeat.WIRE_PER = 5
+DelHeat.WIRE_TIME = 300
+
+-- The direction from one pole to the other ("x", "y", "se", "ne") and the
+-- length in cells, or nil when it is none of the eight.
+function DelHeat.wireDir(ax, ay, bx, by)
+	local dx, dy = bx - ax, by - ay
+	if dx == 0 and dy == 0 then return nil end
+	if dy == 0 then return "x", math.abs(dx) end
+	if dx == 0 then return "y", math.abs(dy) end
+	if math.abs(dx) ~= math.abs(dy) then return nil end
+	return (dx > 0) == (dy > 0) and "se" or "ne", math.abs(dx)
+end
+
+function DelHeat.wiresFor(length)
+	return math.max(1, math.ceil(length / DelHeat.WIRE_PER))
+end
+
 function DelHeat.lampSprite(variant, lit)
 	return DelHeat.TILESET .. tostring(DelHeat.LAMP_FIRST + 2 * ((tonumber(variant) or 1) - 1) + (lit and 1 or 0))
 end

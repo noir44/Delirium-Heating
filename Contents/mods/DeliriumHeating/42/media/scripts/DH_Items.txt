@@ -146,6 +146,18 @@ module DelHeat
 		Tooltip = Tooltip_DelHeat_PowerPanel,
 	}
 
+	/* A utility pole of the power supply company: put up from the context
+	   menu on the ground (Put up a utility pole), with a hammer. */
+	item PowerPole
+	{
+		DisplayName = Utility Pole,
+		DisplayCategory = Material,
+		ItemType = base:normal,
+		Weight = 25.0,
+		Icon = DelHeatPowerPole,
+		Tooltip = Tooltip_DelHeat_PowerPole,
+	}
+
 	/* What the server builds the panel of: the vanilla generator object takes
 	   its sprite from WorldObjectSprite and its noise for the zombies from
 	   SoundRadius / SoundVolume (0 would fall back to 20, so 1). Never given

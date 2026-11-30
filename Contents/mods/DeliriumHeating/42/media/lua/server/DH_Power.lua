@@ -8,8 +8,16 @@
 -- connected too. A network with a source is powered. The source, until the
 -- power station is made, is a pole an admin marks.
 --
+-- Where the map has no poles, the company puts up poles of its own (the
+-- vanilla pole sprites, in one of four directions) and strings wires between
+-- any two poles along x, y or a diagonal, at most WIRE_SPAN cells (the
+-- vanilla wire sprites on level 2, laid the way the map lays them). Our own
+-- poles are connected from the start; a wire connects the poles at its ends.
+--
 -- State, in the network's ModData "DelHeat_State":
---   poles = { ["x,y"] = { by = username, source = true | nil } }
+--   poles   = { ["x,y"] = { by = username, source = true | nil } }   connected
+--   myPoles = { ["x,y"] = { dir = "x" | "y" | "se" | "ne", by } }    our own
+--   wires   = { ["x,y|x,y"] = { by } }                                our wires
 -- The networks are worked out from it, not saved. A connected pole shows a
 -- lamp transformer on its level 2 square (green: powered, dark: not); the
 -- lamps of unloaded poles are put right every ten minutes once they load.
@@ -32,7 +40,9 @@ end
 
 local function state()
 	local s = ModData.getOrCreate(DelHeat.STATE_KEY)
-	if type(s.poles) ~= "table" then s.poles = {} end
+	for _, name in ipairs({ "poles", "myPoles", "wires" }) do
+		if type(s[name]) ~= "table" then s[name] = {} end
+	end
 	return s
 end
 
@@ -51,6 +61,17 @@ end
 local function unpoleKey(key)
 	local x, y = string.match(tostring(key), "^(-?%d+),(-?%d+)$")
 	return tonumber(x), tonumber(y)
+end
+
+-- The key of a wire: its two poles, the smaller key first.
+local function wireKey(a, b)
+	if a > b then a, b = b, a end
+	return a .. "|" .. b
+end
+
+local function wireEnds(key)
+	local a, b = string.match(tostring(key), "^([^|]+)|([^|]+)$")
+	return a, b
 end
 
 -- ---------------------------------------------------------------------------
@@ -89,6 +110,17 @@ local gridDirty = true
 
 local function compute(s)
 	if not gridDirty then return grid end
+	-- Our wires, both ways.
+	local wired = {}
+	for key, _ in pairs(s.wires) do
+		local a, b = wireEnds(key)
+		if a then
+			wired[a] = wired[a] or {}
+			wired[b] = wired[b] or {}
+			table.insert(wired[a], b)
+			table.insert(wired[b], a)
+		end
+	end
 	local netOf, nets = {}, {}
 	local id = 0
 	for key, _ in pairs(s.poles) do
@@ -105,6 +137,12 @@ local function compute(s)
 				local index = indexOf[current]
 				for _, other in ipairs(index and linked[index] or {}) do
 					local otherKey = keyOf[other]
+					if s.poles[otherKey] and not netOf[otherKey] then
+						netOf[otherKey] = id
+						table.insert(stack, otherKey)
+					end
+				end
+				for _, otherKey in ipairs(wired[current] or {}) do
 					if s.poles[otherKey] and not netOf[otherKey] then
 						netOf[otherKey] = id
 						table.insert(stack, otherKey)
@@ -175,9 +213,13 @@ local function setLamp(x, y, wanted)
 end
 
 local function lampOfPole(s, key)
+	if not s.poles[key] then return nil end
+	local mine = s.myPoles[key]
+	local dir = mine and DelHeat.POLE_DIRS[mine.dir]
 	local index = indexOf[key]
-	if not index or not s.poles[key] then return nil end
-	return DelHeat.lampSprite(variantOf[index], polePowered(s, key))
+	local variant = dir and dir.lamp or (index and variantOf[index])
+	if not variant then return nil end
+	return DelHeat.lampSprite(variant, polePowered(s, key))
 end
 
 local function refreshLamps(s)
@@ -285,11 +327,11 @@ end
 function Commands.poleConnect(player, args)
 	local x, y, key = poleArgs(args)
 	if not x then return end
-	if not indexOf[key] then
+	local s = state()
+	if not indexOf[key] and not s.myPoles[key] then
 		notify(player, "IGUI_DelHeat_PoleUnknown")
 		return
 	end
-	local s = state()
 	if s.poles[key] then
 		notify(player, "IGUI_DelHeat_PoleAlready")
 		return
@@ -314,6 +356,10 @@ function Commands.poleDisconnect(player, args)
 	if not x then return end
 	local s = state()
 	if not s.poles[key] then return end
+	if s.myPoles[key] then
+		notify(player, "IGUI_DelHeat_PoleOwnDisconnect")
+		return
+	end
 	if not workerOf(player, x, y) then return end
 	s.poles[key] = nil
 	changed(s)
@@ -340,6 +386,307 @@ function Commands.poleSource(player, args)
 	log("Power: " .. player:getUsername() .. (pole.source and " made" or " unmade") .. " the pole " .. key .. " a source")
 end
 
+-- ---------------------------------------------------------------------------
+-- Our own poles and wires
+-- ---------------------------------------------------------------------------
+
+local function isPole(s, key)
+	return indexOf[key] ~= nil or s.myPoles[key] ~= nil
+end
+
+-- A square of the level, made where it is in the air (nil: not loaded).
+local function levelSquare(x, y, z)
+	local square = getCell():getGridSquare(x, y, z)
+	if not square and z > 0 and getWorld():isValidSquare(x, y, z) then
+		square = getCell():createNewGridSquare(x, y, z, true)
+		if square then square:EnsureSurroundNotNull() end
+	end
+	return square
+end
+
+-- Objects we put on a square, marked in their modData.
+local function addObject(square, sprite, mark, value)
+	local object = IsoObject.new(getCell(), square, sprite)
+	object:getModData()[mark] = value
+	square:AddTileObject(object)
+	object:transmitCompleteItemToClients()
+	return object
+end
+
+local function removeMarked(square, mark, value)
+	if not square then return end
+	local found = {}
+	local objects = square:getObjects()
+	for i = 0, objects:size() - 1 do
+		local object = objects:get(i)
+		if object:hasModData() and object:getModData()[mark] == value then table.insert(found, object) end
+	end
+	for _, object in ipairs(found) do
+		square:transmitRemoveItemFromSquare(object)
+	end
+end
+
+-- The squares and sprites of a wire from a to b, laid the way the map lays
+-- its wires: along x two rows (109 on the poles' row, 108 south of it),
+-- along y two columns (96 on the poles' column, 97 east of it), the
+-- diagonals a band of three (120, 121, 122) or four (114, 113, 112, 115)
+-- squares per row. nil when the poles are not on one of the eight lines.
+local function wireCells(ax, ay, bx, by)
+	local dir = DelHeat.wireDir(ax, ay, bx, by)
+	if not dir then return nil end
+	local cells = {}
+	local function add(x, y, index)
+		table.insert(cells, { x = x, y = y, sprite = DelHeat.POLE_TILESET .. tostring(index) })
+	end
+	if dir == "x" then
+		for x = math.min(ax, bx), math.max(ax, bx) do
+			add(x, ay, 109)
+			add(x, ay + 1, 108)
+		end
+	elseif dir == "y" then
+		for y = math.min(ay, by), math.max(ay, by) do
+			add(ax, y, 96)
+			add(ax + 1, y, 97)
+		end
+	elseif dir == "se" then
+		-- From the northern pole down to the south-east.
+		local px, py = ax, ay
+		if by < ay then px, py = bx, by end
+		for y = math.min(ay, by), math.max(ay, by) do
+			local x0 = px + (y - py)
+			add(x0 - 1, y, 120)
+			add(x0, y, 121)
+			add(x0 + 1, y, 122)
+		end
+	else
+		-- ne: from the southern pole up to the north-east.
+		local px, py = ax, ay
+		if by > ay then px, py = bx, by end
+		for y = math.min(ay, by), math.max(ay, by) do
+			local k = py - y
+			add(px - 1 + k, y, 114)
+			add(px + k, y, 113)
+			add(px + 1 + k, y, 112)
+			add(px + 2 + k, y, 115)
+		end
+	end
+	return cells, dir
+end
+
+local function placePole(x, y, dir)
+	local d = DelHeat.POLE_DIRS[dir]
+	for level, index in ipairs({ d.base, d.mid, d.arm }) do
+		local square = levelSquare(x, y, level - 1)
+		if square then
+			addObject(square, DelHeat.POLE_TILESET .. tostring(index), "DelHeatPole", true)
+			square:RecalcProperties()
+		end
+	end
+end
+
+local function removePole(x, y)
+	for level = 0, 2 do
+		removeMarked(getCell():getGridSquare(x, y, level), "DelHeatPole", true)
+	end
+end
+
+local function removeWire(s, key)
+	local a, b = wireEnds(key)
+	local ax, ay = unpoleKey(a)
+	local bx, by = unpoleKey(b)
+	local cells = ax and bx and wireCells(ax, ay, bx, by)
+	for _, cell in ipairs(cells or {}) do
+		removeMarked(getCell():getGridSquare(cell.x, cell.y, DelHeat.POLE_LAMP_Z), "DelHeatWire", key)
+	end
+	s.wires[key] = nil
+end
+
+local function giveItem(player, fullType)
+	local item = instanceItem(fullType)
+	if not item then return end
+	local inventory = player:getInventory()
+	inventory:AddItem(item)
+	sendAddItemToContainer(inventory, item)
+end
+
+local function takeItems(player, fullType, count)
+	local items = DelHeat.itemsOf(player, fullType)
+	if items:size() < count then return false end
+	for i = 0, count - 1 do
+		local item = items:get(i)
+		local container = item:getContainer() or player:getInventory()
+		player:removeFromHands(item)
+		container:DoRemoveItem(item)
+		sendRemoveItemFromContainer(container, item)
+	end
+	return true
+end
+
+-- A pole goes on a free ground square: a floor, no water, nothing solid, no
+-- car, no pipe of ours.
+local function freeForPole(s, square, x, y)
+	if not square:getFloor() or DelHeat.isWater(square) then return false end
+	if square:isSolid() or square:isSolidTrans() or square:getVehicleContainer() then return false end
+	if s.nodes and s.nodes[DelHeat.key(x, y, 0)] then return false end
+	return true
+end
+
+function Commands.polePlace(player, args)
+	local x, y, key = poleArgs(args)
+	local dir = DelHeat.POLE_DIRS[tostring(args.dir)] and tostring(args.dir)
+	if not x or not dir then return end
+	local s = state()
+	local square = getCell():getGridSquare(x, y, 0)
+	if not square then
+		notify(player, "IGUI_DelHeat_NotLoaded")
+		return
+	end
+	if isPole(s, key) or not freeForPole(s, square, x, y) then
+		notify(player, "IGUI_DelHeat_Occupied")
+		return
+	end
+	local who = workerOf(player, x, y)
+	if not who then return end
+	if who == "player" then
+		if DelHeat.countOf(player, DelHeat.POWER_TOOL) < 1 then
+			notify(player, "IGUI_DelHeat_NeedHammer")
+			return
+		end
+		if not takeItems(player, DelHeat.POLE_ITEM, 1) then
+			notify(player, "IGUI_DelHeat_NeedItem")
+			return
+		end
+	end
+	placePole(x, y, dir)
+	s.myPoles[key] = { dir = dir, by = player:getUsername() }
+	s.poles[key] = s.poles[key] or { by = player:getUsername() }
+	changed(s)
+	notify(player, "IGUI_DelHeat_PolePlaced")
+	log("Power: " .. player:getUsername() .. " put up a pole (" .. dir .. ") at " .. key)
+end
+
+function Commands.poleRemove(player, args)
+	local x, y, key = poleArgs(args)
+	if not x then return end
+	local s = state()
+	if not s.myPoles[key] then
+		notify(player, "IGUI_DelHeat_PoleMapOne")
+		return
+	end
+	local who = workerOf(player, x, y)
+	if not who then return end
+	if who == "player" and DelHeat.countOf(player, DelHeat.POWER_TOOL) < 1 then
+		notify(player, "IGUI_DelHeat_NeedHammer")
+		return
+	end
+	local gone = {}
+	for wkey, _ in pairs(s.wires) do
+		local a, b = wireEnds(wkey)
+		if a == key or b == key then table.insert(gone, wkey) end
+	end
+	for _, wkey in ipairs(gone) do
+		removeWire(s, wkey)
+	end
+	removePole(x, y)
+	setLamp(x, y, nil)
+	s.myPoles[key] = nil
+	s.poles[key] = nil
+	changed(s)
+	if who == "player" then giveItem(player, DelHeat.POLE_ITEM) end
+	notify(player, "IGUI_DelHeat_PoleRemoved")
+	log("Power: " .. player:getUsername() .. " took down the pole " .. key .. " and " .. #gone .. " wires")
+end
+
+local function wireArgs(args)
+	local ax, ay, bx, by = tonumber(args.ax), tonumber(args.ay), tonumber(args.bx), tonumber(args.by)
+	if not ax or not ay or not bx or not by then return nil end
+	ax, ay, bx, by = math.floor(ax), math.floor(ay), math.floor(bx), math.floor(by)
+	return ax, ay, bx, by, poleKey(ax, ay), poleKey(bx, by)
+end
+
+-- The map's own wire between two map poles.
+local function mapLinked(a, b)
+	local ia, ib = indexOf[a], indexOf[b]
+	if not ia or not ib then return false end
+	for _, other in ipairs(linked[ia]) do
+		if other == ib then return true end
+	end
+	return false
+end
+
+-- The player stands at b, the pole clicked second.
+function Commands.wireLink(player, args)
+	local ax, ay, bx, by, a, b = wireArgs(args)
+	if not ax then return end
+	local s = state()
+	if not isPole(s, a) or not isPole(s, b) then
+		notify(player, "IGUI_DelHeat_PoleUnknown")
+		return
+	end
+	local cells, dir = wireCells(ax, ay, bx, by)
+	if not cells then
+		notify(player, "IGUI_DelHeat_WireLine")
+		return
+	end
+	local _, length = DelHeat.wireDir(ax, ay, bx, by)
+	if length > DelHeat.WIRE_SPAN then
+		notify(player, "IGUI_DelHeat_WireTooLong", DelHeat.WIRE_SPAN)
+		return
+	end
+	local key = wireKey(a, b)
+	if s.wires[key] or mapLinked(a, b) then
+		notify(player, "IGUI_DelHeat_WireAlready")
+		return
+	end
+	local who = workerOf(player, bx, by)
+	if not who then return end
+	-- Every square of the wire, made where it is in the air; none missing.
+	local squares = {}
+	for i, cell in ipairs(cells) do
+		squares[i] = levelSquare(cell.x, cell.y, DelHeat.POLE_LAMP_Z)
+		if not squares[i] then
+			notify(player, "IGUI_DelHeat_NotLoaded")
+			return
+		end
+	end
+	local count = DelHeat.wiresFor(length)
+	if who == "player" and not takeItems(player, DelHeat.POLE_WIRE, count) then
+		notify(player, "IGUI_DelHeat_WireNeed", count)
+		return
+	end
+	for i, cell in ipairs(cells) do
+		addObject(squares[i], cell.sprite, "DelHeatWire", key)
+	end
+	s.wires[key] = { by = player:getUsername() }
+	s.poles[a] = s.poles[a] or { by = player:getUsername() }
+	s.poles[b] = s.poles[b] or { by = player:getUsername() }
+	changed(s)
+	local net = netOfPole(s, b)
+	notify(player, "IGUI_DelHeat_WireLaid", length, net and net.poles or 2)
+	log("Power: " .. player:getUsername() .. " strung a wire " .. key .. " (" .. dir .. ", " .. length .. " cells)")
+end
+
+function Commands.wireUnlink(player, args)
+	local ax, ay, bx, by, a, b = wireArgs(args)
+	if not ax then return end
+	local s = state()
+	local key = wireKey(a, b)
+	if not s.wires[key] then
+		notify(player, "IGUI_DelHeat_WireNone")
+		return
+	end
+	local who = workerOf(player, bx, by)
+	if not who then return end
+	local _, length = DelHeat.wireDir(ax, ay, bx, by)
+	removeWire(s, key)
+	changed(s)
+	if who == "player" then
+		for _ = 1, DelHeat.wiresFor(length or 1) do giveItem(player, DelHeat.POLE_WIRE) end
+	end
+	notify(player, "IGUI_DelHeat_WireRemoved")
+	log("Power: " .. player:getUsername() .. " took down the wire " .. key)
+end
+
 -- Admin test view (DH_PowerView): the connected poles around the player.
 function Commands.polesNear(player, args)
 	if not DelHeat.isAdmin(player) then return end
@@ -361,7 +708,8 @@ function Commands.poleInfo(player, args)
 	if not x then return end
 	local s = state()
 	local pole = s.poles[key]
-	local out = { x = x, y = y, known = indexOf[key] ~= nil, connected = pole ~= nil }
+	local out = { x = x, y = y, known = indexOf[key] ~= nil or s.myPoles[key] ~= nil, connected = pole ~= nil,
+		mine = s.myPoles[key] ~= nil }
 	if pole then
 		local net = netOfPole(s, key)
 		out.by, out.source = pole.by, pole.source == true

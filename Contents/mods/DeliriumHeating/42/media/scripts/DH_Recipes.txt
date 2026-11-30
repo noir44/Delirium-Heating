@@ -214,6 +214,29 @@ module DelHeat
 		}
 	}
 
+	/* a utility pole: a log, a crossarm of planks, insulators */
+	craftRecipe MakePowerPole
+	{
+		timedAction = Making,
+		time = 400,
+		SkillRequired = Woodwork:2,
+		Tags = InHandCraft,
+		category = Heating,
+		xpAward = Woodwork:20,
+		inputs
+		{
+			item 2 [Base.Log],
+			item 2 [Base.Plank],
+			item 8 [Base.Nails],
+			item 3 [Base.ElectronicsScrap],
+			item 1 tags[base:hammer] mode:keep,
+		}
+		outputs
+		{
+			item 1 DelHeat.PowerPole,
+		}
+	}
+
 	craftRecipe MakeBoilerHouse
 	{
 		timedAction = Welding,

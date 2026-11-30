@@ -428,7 +428,13 @@ local function statusOf(s)
 	for key, tap in pairs(s.taps) do
 		taps[key] = { fed = n.water[key] ~= nil, water = math.floor((tonumber(tap.water) or 0) + 0.5) }
 	end
-	return { boilers = boilers, pumps = pumps, intakes = intakes, inlets = inlets, taps = taps, turbines = turbines, stores = stores }
+	-- The part a site is for: the client's menu files it under its section.
+	local sites = {}
+	for key, site in pairs(s.sites) do
+		sites[key] = site.name
+	end
+	return { boilers = boilers, pumps = pumps, intakes = intakes, inlets = inlets, taps = taps, turbines = turbines, stores = stores,
+		sites = sites }
 end
 
 -- To everyone; the heat only when it changed (or forced).

@@ -4,6 +4,10 @@
 -- chunk within GeneratorTileRange). What the client sees is what lights its
 -- lamps, so this also shows whether the power has reached this machine.
 --
+-- It also marks the connected utility poles around (asked from the server,
+-- DH_Power.lua polesNear), on the ground under each: yellow a source, green
+-- a powered network, red no power - whether the lamp on top shows or not.
+--
 -- Highlights live one frame (vanilla FireBrushUI, ISAddDesignationAnimalZoneUI):
 -- they are added again from render() of a 1x1 element, the squares worked
 -- out only now and then and kept as runs along x.
@@ -19,6 +23,10 @@ local RADIUS = 25
 local RECHECK_MS = 500
 local GREEN = { 0.2, 1.0, 0.2, 0.35 }
 local GRID = { 0.3, 0.6, 1.0, 0.25 }
+local POLE_ASK_MS = 2000
+local POLE_SOURCE = { 1.0, 0.9, 0.1, 0.8 }
+local POLE_ON = { 0.1, 1.0, 0.3, 0.8 }
+local POLE_OFF = { 1.0, 0.2, 0.2, 0.8 }
 
 local view
 
@@ -55,6 +63,25 @@ function DH_PowerView:render()
 		local c = run[4] and GRID or GREEN
 		addAreaHighlightForPlayer(self.playerNum, run[1], run[3], run[2] + 1, run[3] + 1, self.z, c[1], c[2], c[3], c[4])
 	end
+	if now - (self.asked or 0) > POLE_ASK_MS then
+		self.asked = now
+		DelHeat.send("polesNear", { radius = 40 })
+	end
+	for _, pole in ipairs(self.poles or {}) do
+		local c = pole.source and POLE_SOURCE or (pole.on and POLE_ON or POLE_OFF)
+		addAreaHighlightForPlayer(self.playerNum, pole.x, pole.y, pole.x + 1, pole.y + 1, 0, c[1], c[2], c[3], c[4])
+	end
+end
+
+-- The server's answer to polesNear.
+function DH_PowerView.onPoles(list)
+	if not view then return end
+	local poles = {}
+	for _, pole in ipairs(type(list) == "table" and list or {}) do
+		local x, y = tonumber(pole.x), tonumber(pole.y)
+		if x and y then table.insert(poles, { x = x, y = y, on = pole.on == true, source = pole.source == true }) end
+	end
+	view.poles = poles
 end
 
 function DH_PowerView:new(player)

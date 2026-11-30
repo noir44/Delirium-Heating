@@ -133,10 +133,24 @@ end
 -- Lamps
 -- ---------------------------------------------------------------------------
 
+-- The pole's level 2 square. A square in the air does not exist until it is
+-- made, even over a pole whose crossarm is drawn there (the lamp never
+-- showed, 2026-11-30): made the way the pipes in the air make theirs;
+-- createNewGridSquare gives nil while the chunk is not loaded.
+local function lampSquare(x, y, make)
+	local z = DelHeat.POLE_LAMP_Z
+	local square = getCell():getGridSquare(x, y, z)
+	if not square and make and getWorld():isValidSquare(x, y, z) then
+		square = getCell():createNewGridSquare(x, y, z, true)
+		if square then square:EnsureSurroundNotNull() end
+	end
+	return square
+end
+
 -- Puts the wanted lamp (sprite name, or nil for none) on the pole's level 2
--- square. false while the square is not loaded.
+-- square. false while the place is not loaded.
 local function setLamp(x, y, wanted)
-	local square = getCell():getGridSquare(x, y, DelHeat.POLE_LAMP_Z)
+	local square = lampSquare(x, y, wanted ~= nil)
 	if not square then return false end
 	local found = {}
 	local objects = square:getObjects()
@@ -155,6 +169,7 @@ local function setLamp(x, y, wanted)
 		local object = IsoObject.new(getCell(), square, wanted)
 		square:AddTileObject(object)
 		object:transmitCompleteItemToClients()
+		log("Power: lamp " .. wanted .. " at " .. x .. "," .. y .. "," .. DelHeat.POLE_LAMP_Z)
 	end
 	return true
 end
@@ -287,6 +302,7 @@ function Commands.poleConnect(player, args)
 	end
 	s.poles[key] = { by = player:getUsername() }
 	changed(s)
+	if not lampSquare(x, y, false) then log("Power: no square for the lamp at " .. key .. " yet") end
 	local net = netOfPole(s, key)
 	notify(player, (net and net.sources > 0) and "IGUI_DelHeat_PoleConnectedOn" or "IGUI_DelHeat_PoleConnectedOff",
 		net and net.poles or 1)
@@ -322,6 +338,22 @@ function Commands.poleSource(player, args)
 	changed(s)
 	notify(player, pole.source and "IGUI_DelHeat_PoleSourceOn" or "IGUI_DelHeat_PoleSourceOff")
 	log("Power: " .. player:getUsername() .. (pole.source and " made" or " unmade") .. " the pole " .. key .. " a source")
+end
+
+-- Admin test view (DH_PowerView): the connected poles around the player.
+function Commands.polesNear(player, args)
+	if not DelHeat.isAdmin(player) then return end
+	local s = state()
+	local px, py = math.floor(player:getX()), math.floor(player:getY())
+	local radius = math.min(80, math.max(10, math.floor(tonumber(args.radius) or 40)))
+	local list = {}
+	for key, pole in pairs(s.poles) do
+		local x, y = unpoleKey(key)
+		if x and math.abs(x - px) <= radius and math.abs(y - py) <= radius then
+			table.insert(list, { x = x, y = y, on = polePowered(s, key), source = pole.source == true })
+		end
+	end
+	reply(player, "polesNear", { list = list })
 end
 
 function Commands.poleInfo(player, args)

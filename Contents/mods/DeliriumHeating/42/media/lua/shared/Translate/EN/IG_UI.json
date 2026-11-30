@@ -8,7 +8,7 @@
 	"IGUI_DelHeat_Kind_mill": "Pipe mill",
 	"IGUI_DelHeat_PowerViewShow": "Show squares with power",
 	"IGUI_DelHeat_PowerViewHide": "Hide squares with power",
-	"IGUI_DelHeat_PowerViewOn": "Green: power from a generator or a panel; blue: the mains (25 cells around, this floor)",
+	"IGUI_DelHeat_PowerViewOn": "Green: power from a generator or a panel; blue: the mains (25 cells around, this floor). Poles: yellow a source, green powered, red no power",
 	"IGUI_DelHeat_PowerViewOff": "Power view off",
 	"IGUI_DelHeat_Kind_panel": "House power panel",
 	"IGUI_DelHeat_PanelOutside": "A power panel goes on the outside of a wall: stand outdoors",

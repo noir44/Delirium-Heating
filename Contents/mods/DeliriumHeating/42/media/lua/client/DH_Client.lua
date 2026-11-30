@@ -143,6 +143,11 @@ function Replies.info(args)
 	DH_Window.onInfo(args)
 end
 
+-- The connected poles around, for the admin's power view.
+function Replies.polesNear(args)
+	if DH_PowerView and DH_PowerView.onPoles then DH_PowerView.onPoles(args.list) end
+end
+
 -- The network of a vanilla utility pole (DH_Power.lua).
 function Replies.poleInfo(args)
 	if not args.connected then

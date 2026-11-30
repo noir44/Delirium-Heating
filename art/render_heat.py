@@ -465,6 +465,36 @@ def build_power_scene():
     wire((8.5, mast.y, wz - 0.3), mast)
 
 
+# ---------------------------------------------------------------------------
+# Power station: Meshy boiler, turbine, generator (concepts
+# art/concept/station_boiler_2, station_turbine_1, station_generator_2)
+# ---------------------------------------------------------------------------
+
+def fit_model(name, x0, y0, w, h, degrees=0, margin=0.08, height=None):
+    # The model turned about z, scaled evenly to fit the w x h cells whose
+    # north-west corner is (x0, -y0), standing on the ground. Returns the
+    # scale and the size it came to.
+    obj = load_model(name)
+    obj.data.transform(Matrix.Rotation(math.radians(degrees), 4, "Z"))
+    lo, hi = bounds(obj)
+    k = min((w - 2 * margin) / (hi.x - lo.x), (h - 2 * margin) / (hi.y - lo.y))
+    if height:
+        k = min(k, height / (hi.z - lo.z))
+    obj.matrix_world = (Matrix.Translation(Vector((x0 + w / 2, -y0 - h / 2, 0.0))) @ Matrix.Scale(k, 4)
+                        @ Matrix.Translation(Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z))))
+    size = ((hi.x - lo.x) * k, (hi.y - lo.y) * k, (hi.z - lo.z) * k)
+    print("FIT", name, degrees, "scale", round(k, 3), "size", [round(v, 2) for v in size])
+    return k, size
+
+
+def build_station_scene(turbine_deg=270, generator_deg=90, boiler_deg=0):
+    # A preview: the boiler 3 x 2 on the left, the turbine 3 x 2 and the
+    # generator 2 x 2 right against its east end.
+    fit_model("station_boiler", 0, 0, 3, 2, boiler_deg)
+    fit_model("station_turbine", 4, 0, 3, 2, turbine_deg)
+    fit_model("station_generator", 7, 0, 2, 2, generator_deg)
+
+
 def build_boiler(facing):
     # Front to the south: x 0..3, y -2..0. A brick furnace with the steel
     # drum on it, the chimney behind on the right, the hot water tank in
@@ -713,3 +743,7 @@ shoot("junction_X", lambda: build_pole("junction_pole", 90), 512, 224, width=256
 shoot("mpanel_N", lambda: build_house_panel(0), 256, 96)
 # A preview of a line in game, 2x pixels as the game draws them.
 shoot("power_scene", build_power_scene, 900, 0, width=1500, centre=(8.5, -3.5), scale=1, samples=32)
+# Station preview. The models' turns, chosen on the renders (2026-11-30):
+# turbine 270 (steam inlet west, shaft east), generator 90 (shaft west,
+# against the turbine), boiler 0 (fire door west, chimney north side).
+shoot("station_scene", lambda: build_station_scene(270, 90, 0), 700, 0, width=1100, centre=(4.5, -1.0), scale=1, samples=32)

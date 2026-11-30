@@ -2,6 +2,7 @@
 # the scan of map_pylons.py with prefix appliances_com_01; poles are bases 88/94
 # on level 0, wires 96..135 on level 2.
 #   python -I pole_graph.py com.json graph.json
+import json, sys, collections, math
 d = json.load(open(sys.argv[1]))
 idx = lambda n: int(n.rsplit('_', 1)[1])
 poles = sorted(set((e[0], e[1]) for e in d if e[2] == 0 and idx(e[3]) in (88, 94)))

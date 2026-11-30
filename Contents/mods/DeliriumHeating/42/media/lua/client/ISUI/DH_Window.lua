@@ -283,6 +283,29 @@ function DH_Window:panel(d, y)
 	return y
 end
 
+-- The turbine set: running or why not, its boilers, the pole and the
+-- network it powers, the load it puts on the boilers.
+function DH_Window:turbine(d, y)
+	if d.running then
+		y = self:addLine(y, getText("IGUI_DelHeat_TurbineRuns"), GREEN)
+	elseif (tonumber(d.boilers) or 0) < 1 then
+		y = self:addLine(y, getText("IGUI_DelHeat_TurbineNoSteam"), RED)
+	else
+		y = self:addLine(y, getText("IGUI_DelHeat_TurbineCold"), RED)
+	end
+	y = self:addLine(y, getText("IGUI_DelHeat_TurbineBoilers", tostring(d.boilers or 0), tostring(d.temp or 0),
+		tostring(d.need or DelHeat.TURBINE_TEMP)))
+	if d.pole then
+		y = self:addLine(y, getText("IGUI_DelHeat_TurbinePole", tostring(d.poleDist or 0), tostring(d.netPoles or 1),
+			tostring(d.netPanels or 0)), GREEN)
+	else
+		y = self:addLine(y, getText("IGUI_DelHeat_TurbineNoPole", tostring(d.reach or DelHeat.STATION_REACH)), RED)
+	end
+	y = self:addLine(y, getText("IGUI_DelHeat_TurbineLoad", tostring(d.load or 0)), GREY)
+	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
+	return y
+end
+
 -- The pipe mill: power, the sheets the player carries, a button per pipe.
 function DH_Window:mill(d, y)
 	if d.powered then
@@ -417,6 +440,8 @@ function DH_Window:refresh()
 		y = self:mill(d, y)
 	elseif kind == DelHeat.PANEL then
 		y = self:panel(d, y)
+	elseif kind == DelHeat.TURBINE then
+		y = self:turbine(d, y)
 	elseif kind == DelHeat.SUPPORT then
 		y = self:addLine(y, getText("IGUI_DelHeat_SupportInfo"), GREY)
 	else
@@ -532,7 +557,7 @@ function DH_Window:new(x, y, width, height, player, node, square)
 	o.player = player
 	o.node = node
 	o.square = square
-	o.title = getText("IGUI_DelHeat_Kind_" .. DelHeat.NAME[node.kind])
+	o.title = getText("IGUI_DelHeat_Kind_" .. DelHeat.nodeName(node))
 	o.resizable = false
 	o.tick = 0
 	o.lines = {}

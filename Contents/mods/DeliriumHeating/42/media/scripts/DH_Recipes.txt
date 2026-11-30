@@ -214,6 +214,58 @@ module DelHeat
 		}
 	}
 
+	/* the power station's boiler: as the boiler house */
+	craftRecipe MakeSteamBoiler
+	{
+		timedAction = Welding,
+		time = 1000,
+		SkillRequired = MetalWelding:7,
+		Tags = InHandCraft,
+		category = Heating,
+		xpAward = MetalWelding:100,
+		inputs
+		{
+			item 20 [Base.SheetMetal],
+			item 10 [Base.MetalPipe],
+			item 10 [Base.MetalBar],
+			item 60 [Base.ClayBrick],
+			item 20 [Base.NutsBolts],
+			item 10 [Base.BlowTorch],
+			item 1 tags[base:weldingmask] mode:keep,
+		}
+		outputs
+		{
+			item 1 DelHeat.SteamBoiler,
+		}
+	}
+
+	/* the turbine set: turbine, generator, switch cabinet */
+	craftRecipe MakeTurbineSet
+	{
+		timedAction = Welding,
+		time = 1200,
+		SkillRequired = MetalWelding:6;Electricity:5,
+		Tags = InHandCraft,
+		category = Heating,
+		xpAward = MetalWelding:80;Electricity:80,
+		inputs
+		{
+			item 20 [Base.SheetMetal],
+			item 10 [Base.MetalPipe],
+			item 10 [Base.MetalBar],
+			item 4 [Base.EngineParts],
+			item 20 [Base.ElectricWire],
+			item 20 [Base.ElectronicsScrap],
+			item 30 [Base.NutsBolts],
+			item 10 [Base.BlowTorch],
+			item 1 tags[base:weldingmask] mode:keep,
+		}
+		outputs
+		{
+			item 1 DelHeat.TurbineSet,
+		}
+	}
+
 	/* a utility pole: a log, a crossarm of planks, insulators */
 	craftRecipe MakePowerPole
 	{

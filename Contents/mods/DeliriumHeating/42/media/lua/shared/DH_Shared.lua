@@ -34,7 +34,10 @@
 --   65, 66  pallets of 50 heating / cold water pipes (moveable tiles),
 --   67..70  pipe mill with its front to the south, 2 x 2 (dy * 2 + dx),
 --   71..74  pipe mill with its front to the east,
---   75..78  house power panel at the north, west, south, east edge of its cell;
+--   75..78  house power panel at the north, west, south, east edge of its cell,
+--   80..95  transformers with a lamp for the connected utility poles,
+--   96..107 power station boiler, front to the south 3 x 2, to the east 2 x 3,
+--   108..127 turbine set, generator to the east 5 x 2, to the south 2 x 5;
 -- (dx, dy) counted from the structure's north-west cell, its anchor.
 --
 -- Where things join. Every side of a cell either takes no pipe or takes one
@@ -82,16 +85,21 @@ DelHeat.TAP = "t"
 DelHeat.COLD = "c"
 DelHeat.MILL = "m"
 DelHeat.PANEL = "e"
+-- Power station: the turbine set (turbine and generator on one foundation,
+-- 5 x 2). Its boiler is a boiler house of another look (boiler.model =
+-- "steam"): the same kind, water, fuel and heat.
+DelHeat.TURBINE = "n"
 DelHeat.HOT_WATER, DelHeat.COLD_WATER, DelHeat.ANY_WATER = "h", "c", "*"
 
 -- Kind -> the name the commands, the items and the translations use.
-DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe", m = "mill", e = "panel" }
+DelHeat.NAME = { p = "pipe", u = "pump", i = "inlet", r = "radiator", b = "boiler", w = "intake", s = "support", t = "tap", c = "coldpipe", m = "mill", e = "panel", n = "turbine" }
 -- What a player builds each of, and gets back when it is taken apart.
 DelHeat.ITEM = {
 	pipe = "DelHeat.Pipe", pump = "DelHeat.Pump", inlet = "DelHeat.Inlet",
 	radiator = "DelHeat.Radiator", boiler = "DelHeat.Boiler", intake = "DelHeat.Intake",
 	support = "DelHeat.Support", tap = "DelHeat.WaterUnit", coldpipe = "DelHeat.ColdPipe",
 	mill = "DelHeat.PipeMill", panel = "DelHeat.PowerPanel",
+	steamboiler = "DelHeat.SteamBoiler", turbine = "DelHeat.TurbineSet",
 }
 -- The tool a player needs on them to build or take apart.
 DelHeat.TOOL = "Base.PipeWrench"
@@ -213,6 +221,17 @@ DelHeat.SPRITE_COLD_RISER = 64
 DelHeat.SPRITE_PALLET = { pipe = 65, coldpipe = 66 }
 DelHeat.SPRITE_MILL = { S = 67, E = 71 }
 DelHeat.SPRITE_PANEL = { N = 75, W = 76, S = 77, E = 78 }
+-- Power station: the boiler (as SPRITE_BOILER) and the turbine set, "E"
+-- 5 wide x 2 deep (the generator at the east end), "S" 2 x 5 (at the south).
+DelHeat.SPRITE_STEAM_BOILER = { S = 96, E = 102 }
+DelHeat.SPRITE_TURBINE = { E = 108, S = 118 }
+DelHeat.TURBINE_FACINGS = { "E", "S" }
+DelHeat.TURBINE_SIZE = { E = { w = 5, h = 2 }, S = { w = 2, h = 5 } }
+-- A turbine runs on the hot water ("steam") of a working boiler at least
+-- this hot.
+DelHeat.TURBINE_TEMP = 80
+-- A pole within this many cells of the set's footprint takes its power.
+DelHeat.STATION_REACH = 10
 -- The hidden generator item of a panel at this edge.
 DelHeat.PANEL_GEN = "DelHeat.PanelGen_"
 -- The four edges of a cell a radiator or a heat unit stands at.
@@ -244,6 +263,9 @@ DelHeat.PUMP_AXIS = { E = { [2] = true, [8] = true }, S = { [1] = true, [4] = tr
 -- discharge out of the south face of its pad.
 DelHeat.BOILER_PORTS = { S = { ["2,1"] = { [2] = "h", [4] = "c" } }, E = { ["1,0"] = { [1] = "h", [2] = "c" } } }
 DelHeat.INTAKE_PORTS = { ["1,1"] = { [4] = "c" } }
+-- The turbine's steam inlet: the west end of an "E" set, the north end of
+-- an "S" one (the same set turned).
+DelHeat.TURBINE_PORTS = { E = { ["0,0"] = { [8] = "h" } }, S = { ["1,0"] = { [1] = "h" } } }
 
 -- The medium of a whole cell of this kind, for joining up and down and for
 -- the pipe sprite under a device; nil when it carries no water.
@@ -269,6 +291,11 @@ function DelHeat.sideMedium(kind, facing, dx, dy, bit)
 	end
 	if kind == DelHeat.INTAKE then
 		local port = DelHeat.INTAKE_PORTS[tostring(dx) .. "," .. tostring(dy)]
+		return port and port[bit] or nil
+	end
+	if kind == DelHeat.TURBINE then
+		local ports = DelHeat.TURBINE_PORTS[facing] or DelHeat.TURBINE_PORTS.E
+		local port = ports[tostring(dx) .. "," .. tostring(dy)]
 		return port and port[bit] or nil
 	end
 	return DelHeat.kindMedium(kind)
@@ -338,6 +365,10 @@ function DelHeat.fuelCapacity() return number(sandbox().FuelCapacity, 500, 1) en
 function DelHeat.burnPerHour() return number(sandbox().BurnPerHour, 1, 0) end
 -- Extra units per game hour for every radiator the boiler feeds.
 function DelHeat.burnPerRadiator() return number(sandbox().BurnPerRadiator, 0.05, 0) end
+-- A running turbine loads its boilers like this many radiators, and every
+-- house panel of its network like PanelLoad more.
+function DelHeat.stationLoad() return number(sandbox().StationLoad, 20, 0) end
+function DelHeat.panelLoad() return number(sandbox().PanelLoad, 4, 0) end
 function DelHeat.heatUpPerMinute() return number(sandbox().HeatUpPerMinute, 1, 0.01) end
 function DelHeat.coolDownPerMinute() return number(sandbox().CoolDownPerMinute, 0.25, 0.01) end
 -- Water: litres in a boiler's tank, lost per game hour while it burns, and
@@ -449,6 +480,7 @@ end
 function DelHeat.sizeOf(kind, facing)
 	if kind == DelHeat.INTAKE then return DelHeat.INTAKE_SIZE end
 	if kind == DelHeat.MILL then return DelHeat.MILL_SIZE end
+	if kind == DelHeat.TURBINE then return DelHeat.TURBINE_SIZE[facing] or DelHeat.TURBINE_SIZE.E end
 	return DelHeat.BOILER_SIZE[facing] or DelHeat.BOILER_SIZE.S
 end
 
@@ -483,9 +515,16 @@ function DelHeat.radiatorSprite(facing)
 	return DelHeat.TILESET .. tostring(DelHeat.SPRITE_RADIATOR[facing] or DelHeat.SPRITE_RADIATOR.N)
 end
 
-function DelHeat.boilerSprite(facing, dx, dy)
+-- model "steam": the power station's boiler.
+function DelHeat.boilerSprite(facing, dx, dy, model)
 	local size = DelHeat.sizeOf(DelHeat.BOILER, facing)
-	return DelHeat.TILESET .. tostring((DelHeat.SPRITE_BOILER[facing] or DelHeat.SPRITE_BOILER.S) + dy * size.w + dx)
+	local first = model == "steam" and DelHeat.SPRITE_STEAM_BOILER or DelHeat.SPRITE_BOILER
+	return DelHeat.TILESET .. tostring((first[facing] or first.S) + dy * size.w + dx)
+end
+
+function DelHeat.turbineSprite(facing, dx, dy)
+	local size = DelHeat.sizeOf(DelHeat.TURBINE, facing)
+	return DelHeat.TILESET .. tostring((DelHeat.SPRITE_TURBINE[facing] or DelHeat.SPRITE_TURBINE.E) + dy * size.w + dx)
 end
 
 function DelHeat.intakeSprite(dx, dy)
@@ -533,6 +572,20 @@ function DelHeat.parseSprite(name)
 			return { kind = DelHeat.BOILER, facing = facing, dx = cell % size.w, dy = math.floor(cell / size.w) }
 		end
 	end
+	for facing, first in pairs(DelHeat.SPRITE_STEAM_BOILER) do
+		local size = DelHeat.BOILER_SIZE[facing]
+		if index >= first and index < first + size.w * size.h then
+			local cell = index - first
+			return { kind = DelHeat.BOILER, facing = facing, dx = cell % size.w, dy = math.floor(cell / size.w), model = "steam" }
+		end
+	end
+	for facing, first in pairs(DelHeat.SPRITE_TURBINE) do
+		local size = DelHeat.TURBINE_SIZE[facing]
+		if index >= first and index < first + size.w * size.h then
+			local cell = index - first
+			return { kind = DelHeat.TURBINE, facing = facing, dx = cell % size.w, dy = math.floor(cell / size.w) }
+		end
+	end
 	for facing, first in pairs(DelHeat.SPRITE_MILL) do
 		local w = DelHeat.MILL_SIZE.w
 		if index >= first and index < first + w * DelHeat.MILL_SIZE.h then
@@ -571,14 +624,25 @@ function DelHeat.nodeAt(square)
 	if not found then return nil end
 	local x, y, z = square:getX(), square:getY(), square:getZ()
 	if found.dx then x, y = x - found.dx, y - found.dy end
-	return { kind = found.kind, facing = found.facing, x = x, y = y, z = z, key = DelHeat.key(x, y, z) }
+	return { kind = found.kind, facing = found.facing, model = found.model, x = x, y = y, z = z, key = DelHeat.key(x, y, z) }
+end
+
+-- The part's name of a node read off the square (nodeAt): the station's
+-- boiler is a boiler of another name.
+function DelHeat.nodeName(node)
+	if node.kind == DelHeat.BOILER and node.model == "steam" then return "steamboiler" end
+	return DelHeat.NAME[node.kind]
 end
 
 -- Where a part clicked at (x, y) goes: its north-west cell and its size.
 -- A boiler and an intake are clicked on the cell next to the anchor's
 -- south-east: the middle of a boiler's front, the near corner of an intake.
 function DelHeat.anchorOf(name, facing, x, y)
-	if name == "boiler" then return x - 1, y - 1, DelHeat.sizeOf(DelHeat.BOILER, facing) end
+	if name == "boiler" or name == "steamboiler" then return x - 1, y - 1, DelHeat.sizeOf(DelHeat.BOILER, facing) end
+	if name == "turbine" then
+		local size = DelHeat.sizeOf(DelHeat.TURBINE, facing)
+		return x - math.floor(size.w / 2), y - math.floor(size.h / 2), size
+	end
 	if name == "intake" then return x - 1, y - 1, DelHeat.INTAKE_SIZE end
 	if name == "mill" then return x - 1, y - 1, DelHeat.MILL_SIZE end
 	return x, y, { w = 1, h = 1 }
@@ -639,6 +703,18 @@ end
 -- anybody's, the rest is the network and takes a heat supply company.
 function DelHeat.needsService(name)
 	return name ~= "radiator" and name ~= "mill"
+end
+
+-- The organization activity a part takes, or nil for anybody's: the power
+-- station and the house panel are the power supply company's.
+function DelHeat.activityOf(name)
+	if not DelHeat.needsService(name) then return nil end
+	if name == "steamboiler" or name == "turbine" or name == "panel" then return DelHeat.POWER_ACTIVITY end
+	return DelHeat.ACTIVITY
+end
+
+function DelHeat.notServiceKey(name)
+	return DelHeat.activityOf(name) == DelHeat.POWER_ACTIVITY and "IGUI_DelHeat_NotPowerService" or "IGUI_DelHeat_NotService"
 end
 
 -- Head or staff of an organization with the heat supply activity (or the

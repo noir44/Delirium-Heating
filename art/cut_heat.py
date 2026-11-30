@@ -52,7 +52,14 @@ LEVEL = 192
 RADIATOR = {"N": 18, "W": 19, "S": 20, "E": 21}
 # render name: first index, cells wide, cells deep
 STRUCTURES = {"boiler_S": (22, 3, 2), "boiler_E": (28, 2, 3), "intake": (34, 2, 2),
-              "pipemill_S": (67, 2, 2), "pipemill_E": (71, 2, 2)}
+              "pipemill_S": (67, 2, 2), "pipemill_E": (71, 2, 2),
+              "steamboiler_S": (96, 3, 2), "steamboiler_E": (102, 2, 3),
+              "turbine_E": (108, 5, 2), "turbine_S": (118, 2, 5)}
+# The render of a structure: its side in 2x pixels, the anchor frame's
+# left edge, how many cells the mask tells apart. A turbine set is 5 long:
+# a 640 render with the anchor cell's centre 96 px above the middle
+# (render_heat.py), five mask levels.
+RENDER = {"turbine_E": (640, 256, 5), "turbine_S": (640, 256, 5)}
 SOLID = {"solidtrans": "", "BlocksPlacement": ""}
 
 
@@ -100,29 +107,30 @@ def single(name, index):
     save(pm[:, 64:192], index)
 
 
-def window(dx, dy):
-    return 128 + (dx - dy) * 64, (dx + dy) * 32
+def window(dx, dy, base=128):
+    return base + (dx - dy) * 64, (dx + dy) * 32
 
 
 def structure(name):
     first, wide, deep = STRUCTURES[name]
-    area = 384
+    area, base, levels = RENDER.get(name, (384, 128, 3))
     color = load(name + "_color.png")
     pm = downsample(soften_shadow(color))
     mask = load(name + "_mask.png")
     # The ground around the structure belongs to no cell: its shadow is dropped.
     mask[..., 3] = np.where(is_shadow(color) > 0.5, 0, mask[..., 3])
-    col = np.clip(np.rint(mask[..., 0] * 2), 0, 2).astype(int)
-    row = np.clip(np.rint(mask[..., 1] * 2), 0, 2).astype(int)
-    ids = np.where(mask[..., 3] > 0.5, row * 3 + col, -1)
-    votes = np.stack([(ids == k).reshape(area, SCALE, area, SCALE).sum(axis=(1, 3)) for k in range(9)])
+    top = levels - 1
+    col = np.clip(np.rint(mask[..., 0] * top), 0, top).astype(int)
+    row = np.clip(np.rint(mask[..., 1] * top), 0, top).astype(int)
+    ids = np.where(mask[..., 3] > 0.5, row * levels + col, -1)
+    votes = np.stack([(ids == k).reshape(area, SCALE, area, SCALE).sum(axis=(1, 3)) for k in range(levels * levels)])
     owner = np.where(votes.max(axis=0) > 0, votes.argmax(axis=0), -1)
     inside = np.zeros((area, area), bool)
     for dy in range(deep):
         for dx in range(wide):
-            x0, y0 = window(dx, dy)
+            x0, y0 = window(dx, dy, base)
             win = pm[y0:y0 + 256, x0:x0 + 128].copy()
-            mine = owner[y0:y0 + 256, x0:x0 + 128] == dy * 3 + dx
+            mine = owner[y0:y0 + 256, x0:x0 + 128] == dy * levels + dx
             win[~mine] = 0
             inside[y0:y0 + 256, x0:x0 + 128] |= mine
             save(win, first + dy * wide + dx)
@@ -136,10 +144,11 @@ def frame(index):
 
 def assemble(name):
     first, wide, deep = STRUCTURES[name]
-    img = Image.new("RGBA", (384, 384), (0, 0, 0, 0))
+    area, base, _ = RENDER.get(name, (384, 128, 3))
+    img = Image.new("RGBA", (area, area), (0, 0, 0, 0))
     for dy in range(deep):
         for dx in range(wide):
-            img.alpha_composite(frame(first + dy * wide + dx), window(dx, dy))
+            img.alpha_composite(frame(first + dy * wide + dx), window(dx, dy, base))
     return img
 
 
@@ -219,7 +228,7 @@ def tiles_json():
     for i in range(len(LAMP_VARIANTS) * 2):
         # As the vanilla transformers.
         add(LAMP_FIRST + i, {"BlocksPlacement": "", "alwaysDraw": ""})
-    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 12, "tiles": tiles}
+    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 16, "tiles": tiles}
     with open(os.path.join(HERE, "tiles.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(spec, indent=2) + "\n")
 
@@ -260,6 +269,8 @@ def main():
     icon(assemble("intake"), "Intake")
     icon(assemble("boiler_S"), "Boiler")
     icon(assemble("pipemill_S"), "PipeMill")
+    icon(assemble("steamboiler_S"), "SteamBoiler")
+    icon(assemble("turbine_E"), "TurbineSet")
     icon(frame(PANEL["S"]), "PowerPanel")
     # The utility pole: the top of a vanilla pole, crossarm and all.
     pole = Image.new("RGBA", (128, 640), (0, 0, 0, 0))
@@ -269,10 +280,14 @@ def main():
     icon(pole.crop((0, 60, 128, 260)), "PowerPole")
 
     net = scene()
-    sheet = Image.new("RGBA", (net.width + len(STRUCTURES) * 384, max(net.height, 384)), (74, 96, 58, 255))
+    pictures = [assemble(name) for name in STRUCTURES]
+    sheet = Image.new("RGBA", (net.width + sum(p.width for p in pictures), max([net.height] + [p.height for p in pictures])),
+                      (74, 96, 58, 255))
     sheet.alpha_composite(net)
-    for i, name in enumerate(STRUCTURES):
-        sheet.alpha_composite(assemble(name), (net.width + i * 384, 0))
+    x = net.width
+    for picture in pictures:
+        sheet.alpha_composite(picture, (x, 0))
+        x += picture.width
     sheet.save(os.path.join(HERE, "preview_sheet.png"))
 
     poster = Image.new("RGBA", (384, 384), (52, 66, 46, 255))

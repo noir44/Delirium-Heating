@@ -10,6 +10,8 @@
 	"MakeBoilerHouse": "Make a Boiler House Kit",
 	"MakePipeMill": "Make a Pipe Mill Kit",
 	"MakePowerPole": "Make a Utility Pole",
+	"MakeSteamBoiler": "Make a Power Station Boiler",
+	"MakeTurbineSet": "Make a Turbine Set",
 	"CreatePalletHeatingPipes": "Stack Heating Pipes on a Pallet",
 	"OpenPalletHeatingPipes": "Unload a Pallet of Heating Pipes",
 	"CreatePalletColdPipes": "Stack Cold Water Pipes on a Pallet",

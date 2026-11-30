@@ -2,7 +2,7 @@
   "pack": "delheat",
   "tileset": "delheat_01",
   "columns": 8,
-  "rows": 12,
+  "rows": 16,
   "tiles": [
     {
       "index": 0,
@@ -357,6 +357,262 @@
     {
       "index": 74,
       "png": "frames/delheat_01_74.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 96,
+      "png": "frames/delheat_01_96.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 97,
+      "png": "frames/delheat_01_97.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 98,
+      "png": "frames/delheat_01_98.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 99,
+      "png": "frames/delheat_01_99.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 100,
+      "png": "frames/delheat_01_100.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 101,
+      "png": "frames/delheat_01_101.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 102,
+      "png": "frames/delheat_01_102.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 103,
+      "png": "frames/delheat_01_103.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 104,
+      "png": "frames/delheat_01_104.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 105,
+      "png": "frames/delheat_01_105.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 106,
+      "png": "frames/delheat_01_106.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 107,
+      "png": "frames/delheat_01_107.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 108,
+      "png": "frames/delheat_01_108.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 109,
+      "png": "frames/delheat_01_109.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 110,
+      "png": "frames/delheat_01_110.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 111,
+      "png": "frames/delheat_01_111.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 112,
+      "png": "frames/delheat_01_112.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 113,
+      "png": "frames/delheat_01_113.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 114,
+      "png": "frames/delheat_01_114.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 115,
+      "png": "frames/delheat_01_115.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 116,
+      "png": "frames/delheat_01_116.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 117,
+      "png": "frames/delheat_01_117.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 118,
+      "png": "frames/delheat_01_118.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 119,
+      "png": "frames/delheat_01_119.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 120,
+      "png": "frames/delheat_01_120.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 121,
+      "png": "frames/delheat_01_121.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 122,
+      "png": "frames/delheat_01_122.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 123,
+      "png": "frames/delheat_01_123.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 124,
+      "png": "frames/delheat_01_124.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 125,
+      "png": "frames/delheat_01_125.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 126,
+      "png": "frames/delheat_01_126.png",
+      "props": {
+        "solidtrans": "",
+        "BlocksPlacement": ""
+      }
+    },
+    {
+      "index": 127,
+      "png": "frames/delheat_01_127.png",
       "props": {
         "solidtrans": "",
         "BlocksPlacement": ""

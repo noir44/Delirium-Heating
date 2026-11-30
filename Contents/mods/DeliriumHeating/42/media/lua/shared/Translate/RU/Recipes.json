@@ -10,6 +10,8 @@
 	"MakeBoilerHouse": "Собрать комплект котельной",
 	"MakePipeMill": "Собрать комплект трубного станка",
 	"MakePowerPole": "Сделать столб ЛЭП",
+	"MakeSteamBoiler": "Собрать котёл электростанции",
+	"MakeTurbineSet": "Собрать турбоагрегат",
 	"CreatePalletHeatingPipes": "Уложить трубы отопления на поддон",
 	"OpenPalletHeatingPipes": "Разгрузить поддон труб отопления",
 	"CreatePalletColdPipes": "Уложить трубы холодной воды на поддон",

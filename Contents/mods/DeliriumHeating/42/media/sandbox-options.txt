@@ -233,3 +233,25 @@ option DelHeat.FuelTable
 	page = DelHeat,
 	translation = DelHeat_FuelTable,
 }
+
+option DelHeat.StationLoad
+{
+	type = double,
+	min = 0.0,
+	max = 1000.0,
+	default = 20.0,
+
+	page = DelHeat,
+	translation = DelHeat_StationLoad,
+}
+
+option DelHeat.PanelLoad
+{
+	type = double,
+	min = 0.0,
+	max = 1000.0,
+	default = 4.0,
+
+	page = DelHeat,
+	translation = DelHeat_PanelLoad,
+}

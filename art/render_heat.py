@@ -499,19 +499,32 @@ def end_centre(obj, east):
     return (min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2
 
 
-def build_station_scene(turbine_deg=270, generator_deg=0, boiler_deg=0):
-    # A preview: the boiler 3 x 2 on the left, the turbine 3 x 2 and the
-    # generator 2 x 2 at its east end, the two shafts on one axis and
-    # touching (measured: the turbine's shaft comes out of its east end in the
-    # middle, the generator's out of its west end; the generator's plinth
-    # runs on to the east).
-    fit_model("station_boiler", 0, 0, 3, 2, boiler_deg)
-    # One concrete foundation under the turbine and the generator, all of
-    # their 5 x 2 cells: the generator's own plinth is 1.35 cells across.
+def build_steam_boiler(facing):
+    # The power station's boiler (Meshy, concept station_boiler_2): front to
+    # the south 3 x 2, its pipes at the east end where the boiler house has
+    # its ports; to the east 2 x 3, turned so that they come to the north.
+    if facing == "S":
+        fit_model("station_boiler", 0, 0, 3, 2, 0)
+    else:
+        fit_model("station_boiler", 0, 0, 2, 3, 90)
+
+
+def build_turbine_set(facing):
+    # Turbine and generator on one foundation, 5 x 2: shaft along x with the
+    # generator at the east end ("E"), or the same turned to run along y with
+    # the generator at the south end ("S"). Steam comes in at the turbine's
+    # far end (west, or north).
+    build_station_scene_set()
+    if facing == "S":
+        # (x, y) -> (y, -x), then back onto x 0..2: the east end goes south.
+        transform(Matrix.Translation(Vector((2.0, 0.0, 0.0))) @ Matrix.Rotation(math.radians(-90), 4, "Z"))
+
+
+def build_station_scene_set(turbine_deg=270, generator_deg=0, x0=0.0):
     slab = 0.08
     footing = mottled("Footing", (0.30, 0.29, 0.27), (0.24, 0.23, 0.21), 7.0, 0.95, 0.0)
-    box(4.03, 8.97, -1.97, -0.03, 0.0, slab, footing)
-    fit_model("station_turbine", 4, 0, 3, 2, turbine_deg)
+    box(x0 + 0.03, x0 + 4.97, -1.97, -0.03, 0.0, slab, footing)
+    fit_model("station_turbine", x0, 0, 3, 2, turbine_deg)
     turbine = made[-1]
     turbine.matrix_world = Matrix.Translation(Vector((0, 0, slab))) @ turbine.matrix_world
     bpy.context.view_layer.update()
@@ -522,12 +535,18 @@ def build_station_scene(turbine_deg=270, generator_deg=0, boiler_deg=0):
     gen.data.transform(Matrix.Rotation(math.radians(generator_deg), 4, "Z"))
     lo, hi = bounds(gen)
     gy, gz = end_centre(gen, False)
-    # The shaft at the turbine's height: the scale; then west end on the
-    # turbine's east end, shaft on its line.
     k = (tz - slab) / (gz - lo.z)
     gen.matrix_world = (Matrix.Translation(Vector((t_east - lo.x * k, ty - gy * k, slab - lo.z * k))) @ Matrix.Scale(k, 4))
-    print("GEN scale", round(k, 3), "size", round((hi.x - lo.x) * k, 2), round((hi.y - lo.y) * k, 2), round((hi.z - lo.z) * k, 2),
-          "x", round(t_east, 2), "-", round(t_east + (hi.x - lo.x) * k, 2), "shaft z", round(tz, 3))
+
+
+def build_station_scene(turbine_deg=270, generator_deg=0, boiler_deg=0):
+    # A preview: the boiler 3 x 2 on the left, the turbine 3 x 2 and the
+    # generator 2 x 2 at its east end, the two shafts on one axis and
+    # touching (measured: the turbine's shaft comes out of its east end in the
+    # middle, the generator's out of its west end; the generator's plinth
+    # runs on to the east).
+    fit_model("station_boiler", 0, 0, 3, 2, boiler_deg)
+    build_station_scene_set(turbine_deg, generator_deg, 4.0)
 
 
 def build_boiler(facing):
@@ -646,9 +665,11 @@ def render(path, samples):
     bpy.ops.render.render(write_still=True)
 
 
-def mask_material():
+def mask_material(levels=3):
     # Every surface emits the cell it stands on: R = column (PZ x), G = row
     # (PZ y), 0 / 0.214 / 1 linear = 0 / 0.5 / 1 in sRGB; cut_heat.py rounds.
+    # More levels (a structure 5 cells long): cell / (levels - 1) in sRGB,
+    # made linear with the sRGB curve; cut_heat.py multiplies back.
     mat = bpy.data.materials.new("Mask")
     try:
         mat.use_nodes = True
@@ -671,8 +692,20 @@ def mask_material():
         nt.links.new(socket, fl.inputs[0])
         cl = nt.nodes.new("ShaderNodeClamp")
         cl.inputs["Min"].default_value = 0.0
-        cl.inputs["Max"].default_value = 2.0
+        cl.inputs["Max"].default_value = float(levels - 1)
         nt.links.new(fl.outputs[0], cl.inputs["Value"])
+        if levels != 3:
+            # sRGB value v = cell / (levels - 1); linear = ((v + 0.055) / 1.055) ^ 2.4
+            div = nt.nodes.new("ShaderNodeMath")
+            div.operation = "MULTIPLY_ADD"
+            nt.links.new(cl.outputs[0], div.inputs[0])
+            div.inputs[1].default_value = 1.0 / ((levels - 1) * 1.055)
+            div.inputs[2].default_value = 0.055 / 1.055
+            pw = nt.nodes.new("ShaderNodeMath")
+            pw.operation = "POWER"
+            nt.links.new(div.outputs[0], pw.inputs[0])
+            pw.inputs[1].default_value = 2.4
+            return pw
         sq = nt.nodes.new("ShaderNodeMath")
         sq.operation = "MULTIPLY"
         nt.links.new(cl.outputs[0], sq.inputs[0])
@@ -699,7 +732,7 @@ def mask_material():
     return mat
 
 
-def shoot(name, build, size, drop, with_mask=False, width=None, centre=None, scale=SCALE, samples=24):
+def shoot(name, build, size, drop, with_mask=False, width=None, centre=None, scale=SCALE, samples=24, levels=3):
     # width: image width in 2x pixels (default square); centre: the point the
     # camera looks at instead of the anchor cell; scale: render scale.
     if ONLY and name not in ONLY:
@@ -715,7 +748,7 @@ def shoot(name, build, size, drop, with_mask=False, width=None, centre=None, sca
     sc.cycles.filter_width = 1.5
     render(os.path.join(OUT, name + "_color.png"), samples)
     if with_mask:
-        mask = mask_material()
+        mask = mask_material(levels)
         ground.is_shadow_catcher = False
         for obj in made + [ground]:
             obj.data.materials.clear()
@@ -778,6 +811,12 @@ shoot("junction_X", lambda: build_pole("junction_pole", 90), 512, 224, width=256
 shoot("mpanel_N", lambda: build_house_panel(0), 256, 96)
 # A preview of a line in game, 2x pixels as the game draws them.
 shoot("power_scene", build_power_scene, 900, 0, width=1500, centre=(8.5, -3.5), scale=1, samples=32)
+# The power station's boiler (3 x 2, as the boiler house) and the turbine
+# set (5 x 2: a 640 image, the anchor cell's centre 96 px above the middle).
+for facing in ("S", "E"):
+    shoot("steamboiler_" + facing, lambda: build_steam_boiler(facing), 384, 32, True)
+for facing in ("E", "S"):
+    shoot("turbine_" + facing, lambda: build_turbine_set(facing), 640, -96, True, levels=5)
 # Station preview. The models' turns, chosen on the renders (2026-11-30):
 # turbine 270 (steam inlet west, shaft east), generator 0 (shaft west,
 # on the turbine's shaft line; 90 was wrong: its shaft looked south), boiler 0.

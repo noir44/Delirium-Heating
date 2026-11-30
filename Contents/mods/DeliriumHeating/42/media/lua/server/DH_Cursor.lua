@@ -33,6 +33,8 @@ local FACINGS = {
 	panel = { "W", "N", "E", "S" },
 	pump = { "E", "S", "E", "S" },
 	boiler = { "E", "S", "E", "S" },
+	steamboiler = { "E", "S", "E", "S" },
+	turbine = { "E", "S", "E", "S" },
 	mill = { "E", "S", "E", "S" },
 }
 -- How often the rights and the picture of a run are worked out again, in
@@ -123,6 +125,8 @@ function DH_Cursor:spriteAt(facing, dx, dy)
 	if kind == "tap" then return DelHeat.tapSprite(facing) end
 	if kind == "pump" then return DelHeat.pumpSprite(facing) end
 	if kind == "boiler" then return DelHeat.boilerSprite(facing, dx, dy) end
+	if kind == "steamboiler" then return DelHeat.boilerSprite(facing, dx, dy, "steam") end
+	if kind == "turbine" then return DelHeat.turbineSprite(facing, dx, dy) end
 	if kind == "intake" then return DelHeat.intakeSprite(dx, dy) end
 	if kind == "mill" then return DelHeat.millSprite(facing, dx, dy) end
 	if kind == "panel" then return DelHeat.panelSprite(facing) end
@@ -344,7 +348,8 @@ function DH_Cursor:new(character, kind)
 	o.medium = kind == "coldpipe" and DelHeat.COLD_WATER or DelHeat.HOT_WATER
 	-- Levels above the one pointed at (pipes only, the rotate key).
 	o.lift = 0
-	o.solid = kind == "pump" or kind == "boiler" or kind == "intake" or kind == "mill"
+	o.solid = kind == "pump" or kind == "boiler" or kind == "intake" or kind == "mill" or kind == "steamboiler"
+		or kind == "turbine"
 	-- Pipes and radiators go down one after another; the cursor stays.
 	o.keep = o.pipes or kind == "radiator" or kind == "support"
 	o.noNeedHammer = true

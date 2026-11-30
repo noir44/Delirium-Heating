@@ -146,6 +146,28 @@ module DelHeat
 		Tooltip = Tooltip_DelHeat_PowerPanel,
 	}
 
+	/* The power station: its boiler (a boiler house of another look) and the
+	   turbine set (turbine and generator on one foundation, 5 x 2). */
+	item SteamBoiler
+	{
+		DisplayName = Power Station Boiler,
+		DisplayCategory = Material,
+		ItemType = base:normal,
+		Weight = 50.0,
+		Icon = DelHeatSteamBoiler,
+		Tooltip = Tooltip_DelHeat_SteamBoiler,
+	}
+
+	item TurbineSet
+	{
+		DisplayName = Turbine Set,
+		DisplayCategory = Material,
+		ItemType = base:normal,
+		Weight = 50.0,
+		Icon = DelHeatTurbineSet,
+		Tooltip = Tooltip_DelHeat_TurbineSet,
+	}
+
 	/* A utility pole of the power supply company: put up from the context
 	   menu on the ground (Put up a utility pole), with a hammer. */
 	item PowerPole

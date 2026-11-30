@@ -104,9 +104,48 @@ loadPoles()
 -- Networks
 -- ---------------------------------------------------------------------------
 
--- netOf["x,y"] = network id; nets[id] = { poles, sources }
+-- netOf["x,y"] = network id; nets[id] = { poles, sources, stations, panels,
+-- turbines }: sources are the admin's marks, stations the poles a running
+-- turbine set feeds, panels the house panels the network powers.
 local grid = { netOf = {}, nets = {} }
 local gridDirty = true
+
+-- The nearest connected pole within PANEL_REACH of a panel: key, distance.
+local function poleNear(s, x, y)
+	local best, bestDist
+	for key, _ in pairs(s.poles) do
+		local px, py = unpoleKey(key)
+		if px then
+			local dist = math.max(math.abs(px - x), math.abs(py - y))
+			-- The nearest; poleNear runs inside compute, so no power test here.
+			if dist <= DelHeat.PANEL_REACH and (not bestDist or dist < bestDist) then
+				best, bestDist = key, dist
+			end
+		end
+	end
+	return best, bestDist
+end
+
+-- The connected pole a turbine set (anchor, record) gives its power to:
+-- the nearest within STATION_REACH of its footprint.
+local function turbinePole(s, anchor, turbine)
+	local x, y = DelHeat.unkey(anchor)
+	if not x then return nil end
+	local size = DelHeat.sizeOf(DelHeat.TURBINE, turbine.facing)
+	local best, bestDist
+	for key, _ in pairs(s.poles) do
+		local px, py = unpoleKey(key)
+		if px then
+			local dx = math.max(0, x - px, px - (x + size.w - 1))
+			local dy = math.max(0, y - py, py - (y + size.h - 1))
+			local dist = math.max(dx, dy)
+			if dist <= DelHeat.STATION_REACH and (not bestDist or dist < bestDist) then
+				best, bestDist = key, dist
+			end
+		end
+	end
+	return best, bestDist
+end
 
 local function compute(s)
 	if not gridDirty then return grid end
@@ -121,12 +160,21 @@ local function compute(s)
 			table.insert(wired[b], a)
 		end
 	end
+	-- The turbine sets: the pole each is joined to, and those running.
+	local feeding, attached = {}, {}
+	for anchor, turbine in pairs(s.turbines or {}) do
+		local key = turbinePole(s, anchor, turbine)
+		if key then
+			attached[key] = (attached[key] or 0) + 1
+			if turbine.running then feeding[key] = (feeding[key] or 0) + 1 end
+		end
+	end
 	local netOf, nets = {}, {}
 	local id = 0
 	for key, _ in pairs(s.poles) do
 		if not netOf[key] then
 			id = id + 1
-			local net = { poles = 0, sources = 0 }
+			local net = { poles = 0, sources = 0, stations = 0, panels = 0, turbines = 0 }
 			nets[id] = net
 			netOf[key] = id
 			local stack = { key }
@@ -134,6 +182,8 @@ local function compute(s)
 				local current = table.remove(stack)
 				net.poles = net.poles + 1
 				if s.poles[current].source then net.sources = net.sources + 1 end
+				if feeding[current] then net.stations = net.stations + feeding[current] end
+				net.turbines = net.turbines + (attached[current] or 0)
 				local index = indexOf[current]
 				for _, other in ipairs(index and linked[index] or {}) do
 					local otherKey = keyOf[other]
@@ -151,6 +201,21 @@ local function compute(s)
 			end
 		end
 	end
+	-- House panels by the network they take their power from: the nearest
+	-- powered one within reach (as DelHeat.panelPowered decides).
+	for key, _ in pairs(s.panels or {}) do
+		local x, y = DelHeat.unkey(key)
+		local best, bestDist
+		for pole, _ in pairs(x and s.poles or {}) do
+			local px, py = unpoleKey(pole)
+			local net = px and netOf[pole] and nets[netOf[pole]]
+			if net and net.sources + net.stations > 0 then
+				local dist = math.max(math.abs(px - x), math.abs(py - y))
+				if dist <= DelHeat.PANEL_REACH and (not bestDist or dist < bestDist) then best, bestDist = net, dist end
+			end
+		end
+		if best then best.panels = best.panels + 1 end
+	end
 	grid = { netOf = netOf, nets = nets }
 	gridDirty = false
 	return grid
@@ -162,9 +227,12 @@ local function netOfPole(s, key)
 	return id and g.nets[id] or nil
 end
 
+local function netPowered(net)
+	return net ~= nil and (net.sources > 0 or net.stations > 0)
+end
+
 local function polePowered(s, key)
-	local net = netOfPole(s, key)
-	return net ~= nil and net.sources > 0
+	return netPowered(netOfPole(s, key))
 end
 
 -- ---------------------------------------------------------------------------
@@ -233,22 +301,6 @@ end
 -- House panels
 -- ---------------------------------------------------------------------------
 
--- The nearest connected pole within PANEL_REACH of a panel: key, distance.
-local function poleNear(s, x, y)
-	local best, bestDist
-	for key, _ in pairs(s.poles) do
-		local px, py = unpoleKey(key)
-		if px then
-			local dist = math.max(math.abs(px - x), math.abs(py - y))
-			if dist <= DelHeat.PANEL_REACH and (not bestDist or dist < bestDist
-				or (dist == bestDist and polePowered(s, key) and not polePowered(s, best))) then
-				best, bestDist = key, dist
-			end
-		end
-	end
-	return best, bestDist
-end
-
 -- A panel at x, y, z has power: a powered connected pole within reach.
 function DelHeat.panelPowered(x, y, z)
 	local s = state()
@@ -268,7 +320,32 @@ function DelHeat.panelFeed(x, y, z)
 	local key, dist = poleNear(s, math.floor(x), math.floor(y))
 	if not key then return nil end
 	local net = netOfPole(s, key)
-	return { pole = key, dist = dist, powered = net ~= nil and net.sources > 0, poles = net and net.poles or 0 }
+	return { pole = key, dist = dist, powered = netPowered(net), poles = net and net.poles or 0 }
+end
+
+-- The pole a turbine set gives its power to and its network, for the
+-- set's window.
+function DelHeat.turbineFeed(anchor)
+	local s = state()
+	local turbine = s.turbines and s.turbines[anchor]
+	if not turbine then return nil end
+	local key, dist = turbinePole(s, anchor, turbine)
+	if not key then return nil end
+	local net = netOfPole(s, key)
+	return { pole = key, dist = dist, poles = net and net.poles or 1, panels = net and net.panels or 0 }
+end
+
+-- A turbine set's load on its boilers, in radiators: its own, and the
+-- panels of its network shared among the sets joined to it.
+function DelHeat.turbineLoad(anchor)
+	local s = state()
+	local turbine = s.turbines and s.turbines[anchor]
+	local load = DelHeat.stationLoad()
+	if not turbine then return load end
+	local key = turbinePole(s, anchor, turbine)
+	local net = key and netOfPole(s, key)
+	if net and net.turbines > 0 then load = load + DelHeat.panelLoad() * net.panels / net.turbines end
+	return load
 end
 
 -- After a change: lamps, and the panels' generators on or off.
@@ -276,6 +353,13 @@ local function changed(s)
 	gridDirty = true
 	refreshLamps(s)
 	if DelHeat.refreshPanels then DelHeat.refreshPanels() end
+	if DelHeat.heatChanged then DelHeat.heatChanged() end
+end
+
+-- A turbine started or stopped, a panel or a set came or went
+-- (DH_Server.lua).
+function DelHeat.powerChanged()
+	changed(state())
 end
 
 -- ---------------------------------------------------------------------------
@@ -713,8 +797,8 @@ function Commands.poleInfo(player, args)
 	if pole then
 		local net = netOfPole(s, key)
 		out.by, out.source = pole.by, pole.source == true
-		out.poles, out.sources = net and net.poles or 1, net and net.sources or 0
-		out.powered = out.sources > 0
+		out.poles, out.sources = net and net.poles or 1, (net and net.sources or 0) + (net and net.stations or 0)
+		out.powered = netPowered(net)
 	end
 	reply(player, "poleInfo", out)
 end

@@ -32,7 +32,7 @@ end
 --            pumps = { [cell] = works }, intakes = { [anchor] = works },
 --            inlets = { [cell] = true }, taps = { [cell] = { fed, water } } }
 local levels = {}
-local status = { boilers = {}, pumps = {}, intakes = {}, inlets = {}, taps = {} }
+local status = { boilers = {}, pumps = {}, intakes = {}, inlets = {}, taps = {}, turbines = {} }
 local received = false
 
 local function request()
@@ -133,7 +133,7 @@ end
 -- asks for its thing again.
 function Replies.status(args)
 	status = {}
-	for _, name in ipairs({ "boilers", "pumps", "intakes", "inlets", "taps" }) do
+	for _, name in ipairs({ "boilers", "pumps", "intakes", "inlets", "taps", "turbines" }) do
 		status[name] = type(args[name]) == "table" and args[name] or {}
 	end
 	DH_Window.ask()
@@ -219,6 +219,12 @@ end
 -- nil for a plain pipe.
 local function infoLines(node)
 	if node.kind == BOILER then return boilerLines(status.boilers[node.key]) end
+	if node.kind == DelHeat.TURBINE then
+		local turbine = status.turbines[node.key]
+		if not turbine then return nil end
+		return { turbine.running and (GREEN .. getText("IGUI_DelHeat_TurbineRuns"))
+			or (RED .. getText(turbine.fed and "IGUI_DelHeat_TurbineCold" or "IGUI_DelHeat_TurbineNoSteam")) }
+	end
 	if node.kind == RADIATOR then
 		local level = levels[node.key]
 		if level == nil then return { RED .. getText("IGUI_DelHeat_RadiatorDry") } end
@@ -298,9 +304,9 @@ end
 -- ---------------------------------------------------------------------------
 
 DelHeat.TIME = { pipe = 80, radiator = 200, inlet = 250, pump = 300, intake = 500, boiler = 800, support = 150,
-	tap = 250, coldpipe = 80, mill = 600, panel = 200 }
+	tap = 250, coldpipe = 80, mill = 600, panel = 200, steamboiler = 800, turbine = 800 }
 -- The parts in the order the menu shows them.
-DelHeat.PARTS = { "pipe", "coldpipe", "support", "radiator", "inlet", "tap", "pump", "intake", "boiler", "mill", "panel" }
+DelHeat.PARTS = { "pipe", "coldpipe", "support", "radiator", "inlet", "tap", "pump", "intake", "boiler", "mill", "panel", "steamboiler", "turbine" }
 
 -- cells: where the work is ({ x, y, z }), best first - the cell built on,
 -- or the two ends of a run. noTool: work that takes no pipe wrench (the mill).
@@ -337,7 +343,8 @@ end
 function DelHeat.whyNotDismantle(player, name)
 	if DelHeat.isAdmin(player) then return nil end
 	if not DelHeat.playersBuild() then return "IGUI_DelHeat_NoRights" end
-	if DelHeat.needsService(name) and not DelHeat.isService(player) then return "IGUI_DelHeat_NotService" end
+	local activity = DelHeat.activityOf(name)
+	if activity and not DelHeat.isService(player, activity) then return DelHeat.notServiceKey(name) end
 	if not DelHeat.hasTool(player) then return "IGUI_DelHeat_NeedTool" end
 	return nil
 end
@@ -544,7 +551,7 @@ local function onFill(playerNum, context, worldobjects, test)
 	end
 
 	if node then
-		local option = context:addOption(getText("IGUI_DelHeat_Kind_" .. DelHeat.NAME[node.kind]), player,
+		local option = context:addOption(getText("IGUI_DelHeat_Kind_" .. DelHeat.nodeName(node)), player,
 			DH_Window.open, node, square)
 		local lines = infoLines(node)
 		if lines then option.toolTip = tooltip(lines) end

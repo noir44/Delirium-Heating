@@ -33,7 +33,7 @@ local MODULE = DelHeat.MODULE
 local PIPE, PUMP, INLET = DelHeat.PIPE, DelHeat.PUMP, DelHeat.INLET
 local RADIATOR, BOILER, INTAKE = DelHeat.RADIATOR, DelHeat.BOILER, DelHeat.INTAKE
 local SUPPORT, TAP, COLD, MILL = DelHeat.SUPPORT, DelHeat.TAP, DelHeat.COLD, DelHeat.MILL
-local PANEL = DelHeat.PANEL
+local PANEL, TURBINE = DelHeat.PANEL, DelHeat.TURBINE
 local HOT_WATER, COLD_WATER = DelHeat.HOT_WATER, DelHeat.COLD_WATER
 
 local Commands = {}
@@ -63,7 +63,7 @@ end
 
 local function state()
 	local s = ModData.getOrCreate(DelHeat.STATE_KEY)
-	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills", "panels" }) do
+	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills", "panels", "turbines" }) do
 		if type(s[name]) ~= "table" then s[name] = {} end
 	end
 	return s
@@ -131,8 +131,9 @@ local function builderOf(player, name)
 		notify(player, "IGUI_DelHeat_NoRights")
 		return nil
 	end
-	if DelHeat.needsService(name) and not DelHeat.isService(player) then
-		notify(player, "IGUI_DelHeat_NotService")
+	local activity = DelHeat.activityOf(name)
+	if activity and not DelHeat.isService(player, activity) then
+		notify(player, DelHeat.notServiceKey(name))
 		return nil
 	end
 	if not DelHeat.hasTool(player) then
@@ -206,13 +207,13 @@ end
 local function sideAt(s, key, bit)
 	local kind = s.nodes[key]
 	if not kind then return nil end
-	if kind == BOILER or kind == INTAKE then
+	if kind == BOILER or kind == INTAKE or kind == TURBINE then
 		local anchor = s.cells[key]
 		if not anchor then return nil end
 		local ax, ay = DelHeat.unkey(anchor)
 		local x, y = DelHeat.unkey(key)
-		local boiler = s.boilers[anchor]
-		return DelHeat.sideMedium(kind, boiler and boiler.facing, x - ax, y - ay, bit)
+		local record = kind == TURBINE and s.turbines[anchor] or s.boilers[anchor]
+		return DelHeat.sideMedium(kind, record and record.facing, x - ax, y - ay, bit)
 	end
 	return DelHeat.sideMedium(kind, s.pumpFacing[key], 0, 0, bit)
 end
@@ -247,7 +248,7 @@ local function flood(s, starts, reach, pumpReach, needsPower, medium)
 				best[nkey] = ahead
 				queue[#queue + 1] = nkey
 			end
-		elseif kind == BOILER or kind == INTAKE then
+		elseif kind == BOILER or kind == INTAKE or kind == TURBINE then
 			local anchor = s.cells[nkey]
 			if anchor then touched[anchor] = true end
 		end
@@ -287,11 +288,19 @@ local function rebuild(s)
 		if x then table.insert(rads, { key = key, x = x, y = y, z = z }) end
 	end
 
-	-- Hot water: boiler -> pipes -> heat units -> the radiators around them.
+	-- Hot water: boiler -> pipes -> heat units -> the radiators around them,
+	-- and the turbines it arrives at.
+	local turbines = {}
 	for bkey, boiler in pairs(s.boilers) do
 		local bx, by, bz = DelHeat.unkey(bkey)
-		local best = flood(s, structCells(bx, by, bz, DelHeat.sizeOf(BOILER, boiler.facing)),
+		local best, touched = flood(s, structCells(bx, by, bz, DelHeat.sizeOf(BOILER, boiler.facing)),
 			DelHeat.boilerReach(), pumpReach, needsPower, HOT_WATER)
+		for anchor, _ in pairs(touched) do
+			if s.turbines[anchor] then
+				turbines[anchor] = turbines[anchor] or {}
+				table.insert(turbines[anchor], bkey)
+			end
+		end
 		local fed, count = {}, 0
 		for key, ahead in pairs(best) do
 			if (heat[key] or -1) < ahead then heat[key] = ahead end
@@ -311,6 +320,15 @@ local function rebuild(s)
 			end
 		end
 		load[bkey] = count
+	end
+
+	-- A turbine's load (DH_Power: it and the panels of its network) is shared
+	-- by the boilers that feed it, in radiators.
+	for anchor, list in pairs(turbines) do
+		local share = (DelHeat.turbineLoad and DelHeat.turbineLoad(anchor) or DelHeat.stationLoad()) / #list
+		for _, bkey in ipairs(list) do
+			load[bkey] = (load[bkey] or 0) + share
+		end
 	end
 
 	-- Cold water: working intake -> pipes -> the boilers it arrives at.
@@ -334,7 +352,7 @@ local function rebuild(s)
 	end
 
 	net = { feeds = feeds, load = load, supply = supply, heat = heat, water = water, inlets = inlets,
-		reached = reached }
+		reached = reached, turbines = turbines }
 	dirty = false
 end
 
@@ -379,9 +397,14 @@ local function statusOf(s)
 			water = math.floor((tonumber(boiler.water) or 0) + 0.5),
 			temp = math.floor((tonumber(boiler.temp) or 0) + 0.5),
 			on = boiler.on == true,
-			load = n.load[key] or 0,
+			load = round1(n.load[key] or 0),
 			supply = n.supply[key] or 0,
+			model = boiler.model,
 		}
+	end
+	local turbines = {}
+	for key, turbine in pairs(s.turbines) do
+		turbines[key] = { running = turbine.running == true, fed = n.turbines[key] ~= nil }
 	end
 	for key, _ in pairs(s.pumps) do
 		pumps[key] = pumpWorks(s, key, needsPower)
@@ -397,7 +420,7 @@ local function statusOf(s)
 	for key, tap in pairs(s.taps) do
 		taps[key] = { fed = n.water[key] ~= nil, water = math.floor((tonumber(tap.water) or 0) + 0.5) }
 	end
-	return { boilers = boilers, pumps = pumps, intakes = intakes, inlets = inlets, taps = taps }
+	return { boilers = boilers, pumps = pumps, intakes = intakes, inlets = inlets, taps = taps, turbines = turbines }
 end
 
 -- To everyone; the heat only when it changed (or forced).
@@ -435,7 +458,14 @@ local function wantedSprites(s, x, y, z)
 		if kind == INTAKE then return { DelHeat.intakeSprite(x - ax, y - ay) } end
 		local boiler = s.boilers[anchor]
 		if not boiler then return {} end
-		return { DelHeat.boilerSprite(boiler.facing, x - ax, y - ay) }
+		return { DelHeat.boilerSprite(boiler.facing, x - ax, y - ay, boiler.model) }
+	end
+	if kind == TURBINE then
+		local anchor = s.cells[key]
+		local turbine = anchor and s.turbines[anchor]
+		if not turbine then return {} end
+		local ax, ay = DelHeat.unkey(anchor)
+		return { DelHeat.turbineSprite(turbine.facing, x - ax, y - ay) }
 	end
 	if kind == MILL then
 		local anchor = s.cells[key]
@@ -575,10 +605,13 @@ function Commands.place(player, args)
 	if not who then return end
 	local s = state()
 
-	local structure = name == "boiler" or name == "intake" or name == "mill"
+	local structure = name == "boiler" or name == "steamboiler" or name == "intake" or name == "mill" or name == "turbine"
 	local facing, size, cells
-	if name == "boiler" or name == "mill" then
+	if name == "boiler" or name == "steamboiler" or name == "mill" then
 		facing = oneOf(DelHeat.BOILER_FACINGS, args.facing)
+		if not facing then return end
+	elseif name == "turbine" then
+		facing = oneOf(DelHeat.TURBINE_FACINGS, args.facing)
 		if not facing then return end
 	elseif name == "radiator" or name == "inlet" or name == "tap" or name == "panel" then
 		facing = oneOf(DelHeat.RADIATOR_FACINGS, args.facing) or "N"
@@ -618,8 +651,11 @@ function Commands.place(player, args)
 	end
 
 	local key = DelHeat.key(x, y, z)
-	if name == "boiler" then
-		s.boilers[key] = { facing = facing, fuel = 0, water = 0, temp = ambient(), on = false, by = player:getUsername() }
+	if name == "boiler" or name == "steamboiler" then
+		s.boilers[key] = { facing = facing, fuel = 0, water = 0, temp = ambient(), on = false, by = player:getUsername(),
+			model = name == "steamboiler" and "steam" or nil }
+	elseif name == "turbine" then
+		s.turbines[key] = { facing = facing, running = false, by = player:getUsername() }
 	elseif name == "intake" then
 		s.intakes[key] = { powered = hasPower(getCell():getGridSquare(x, y, z)), by = player:getUsername() }
 	elseif name == "mill" then
@@ -627,8 +663,10 @@ function Commands.place(player, args)
 	end
 	for _, cell in ipairs(cells) do
 		local ckey = DelHeat.key(cell.x, cell.y, cell.z)
-		if name == "boiler" then
+		if name == "boiler" or name == "steamboiler" then
 			s.nodes[ckey], s.cells[ckey] = BOILER, key
+		elseif name == "turbine" then
+			s.nodes[ckey], s.cells[ckey] = TURBINE, key
 		elseif name == "intake" then
 			s.nodes[ckey], s.cells[ckey] = INTAKE, key
 		elseif name == "mill" then
@@ -660,6 +698,7 @@ function Commands.place(player, args)
 	redrawAround(s, cells)
 	if name == "panel" then keepPanel(s, key) end
 	changed(s)
+	if (name == "panel" or name == "turbine") and DelHeat.powerChanged then DelHeat.powerChanged() end
 	notify(player, "IGUI_DelHeat_Placed")
 	log(string.format("Placed: %s (%s) %s at %s", player:getUsername(), who, name, key))
 end
@@ -774,13 +813,15 @@ function Commands.remove(player, args)
 		size = DelHeat.sizeOf(INTAKE)
 	elseif anchor and s.mills[anchor] then
 		size = DelHeat.sizeOf(MILL)
+	elseif anchor and s.turbines[anchor] then
+		size = DelHeat.sizeOf(TURBINE, s.turbines[anchor].facing)
 	else
 		-- Sprites without a record (the state rolled back without them): the
 		-- admin clears them, nothing is given back.
 		local node = DelHeat.nodeAt(square)
 		if not kind and (not node or who ~= "admin") then return end
 		anchor = nil
-		if not kind and (node.kind == BOILER or node.kind == INTAKE or node.kind == MILL) then
+		if not kind and (node.kind == BOILER or node.kind == INTAKE or node.kind == MILL or node.kind == TURBINE) then
 			anchor, size = node.key, DelHeat.sizeOf(node.kind, node.facing)
 		end
 	end
@@ -797,10 +838,15 @@ function Commands.remove(player, args)
 			end
 		end
 	end
+	-- The item it gives back: the station's boiler is a boiler of its own.
+	local itemName = kind and DelHeat.NAME[kind]
+	if anchor and s.boilers[anchor] and s.boilers[anchor].model == "steam" then itemName = "steamboiler" end
+	local wasPower = kind == PANEL or kind == TURBINE
 	if anchor then
 		s.boilers[anchor] = nil
 		s.intakes[anchor] = nil
 		s.mills[anchor] = nil
+		s.turbines[anchor] = nil
 	end
 	local onSquare = DelHeat.nodeAt(square)
 	if kind == PANEL or (not kind and onSquare and onSquare.kind == PANEL) then dropPanel(square) end
@@ -815,10 +861,11 @@ function Commands.remove(player, args)
 		s.pumpFacing[ckey] = nil
 		s.panels[ckey] = nil
 	end
-	local itemType = kind and DelHeat.ITEM[DelHeat.NAME[kind] or ""]
+	local itemType = itemName and DelHeat.ITEM[itemName]
 	if who == "player" and itemType then giveItems(player, itemType, 1) end
 	redrawAround(s, cells)
 	changed(s)
+	if wasPower and DelHeat.powerChanged then DelHeat.powerChanged() end
 	notify(player, "IGUI_DelHeat_Removed")
 	log(string.format("Removed: %s (%s) %s at %s", player:getUsername(), who, tostring(kind), key))
 end
@@ -998,6 +1045,7 @@ function Commands.info(player, args)
 		local boiler = kind == BOILER and anchor and s.boilers[anchor]
 		local intake = kind == INTAKE and anchor and s.intakes[anchor]
 		if boiler then
+			out.model = boiler.model
 			out.facing = boiler.facing
 			out.fuel = round1(boiler.fuel)
 			out.litres = math.floor((tonumber(boiler.water) or 0) + 0.5)
@@ -1010,6 +1058,22 @@ function Commands.info(player, args)
 			out.works = intakeWorks(intake, needsPower)
 			out.boilers = n.reached[anchor] or 0
 			out.by = intake.by
+		end
+	elseif kind == TURBINE then
+		local anchor = s.cells[key]
+		local turbine = anchor and s.turbines[anchor]
+		out.key = anchor or key
+		if turbine then
+			local fed = n.turbines[anchor] or {}
+			out.facing, out.by = turbine.facing, turbine.by
+			out.running = turbine.running == true
+			out.boilers = #fed
+			out.temp = hottest(s, fed)
+			out.need = DelHeat.TURBINE_TEMP
+			out.load = round1(DelHeat.turbineLoad and DelHeat.turbineLoad(anchor) or DelHeat.stationLoad())
+			local feed = DelHeat.turbineFeed and DelHeat.turbineFeed(anchor)
+			if feed then out.pole, out.poleDist, out.netPoles, out.netPanels = feed.pole, feed.dist, feed.poles, feed.panels end
+			out.reach = DelHeat.STATION_REACH
 		end
 	elseif kind == PANEL then
 		local panel = s.panels[key]
@@ -1178,6 +1242,32 @@ local function everyMinute()
 		boiler.fuel, boiler.water, boiler.temp = fuel, water, temp
 	end
 	if any then pushHeat(s, false) end
+	-- A turbine runs while a working boiler hot enough feeds it.
+	local switched = false
+	for key, turbine in pairs(s.turbines) do
+		local runs = false
+		for _, bkey in ipairs(n.turbines[key] or {}) do
+			local boiler = s.boilers[bkey]
+			if boiler and boiler.on and (tonumber(boiler.fuel) or 0) > 0 and (tonumber(boiler.water) or 0) > 0
+				and (tonumber(boiler.temp) or 0) >= DelHeat.TURBINE_TEMP then
+				runs = true
+			end
+		end
+		if runs ~= (turbine.running == true) then
+			turbine.running = runs
+			switched = true
+			log("Turbine at " .. key .. (runs and " started" or " stopped"))
+		end
+	end
+	if switched then
+		pushStatus(s)
+		if DelHeat.powerChanged then DelHeat.powerChanged() end
+	end
+end
+
+-- The power lines changed (DH_Power.lua): the turbines' load goes with them.
+function DelHeat.heatChanged()
+	dirty = true
 end
 
 -- Power is read only where the square is loaded; elsewhere a pump or an

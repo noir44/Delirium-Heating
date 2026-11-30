@@ -840,7 +840,9 @@ end
 
 -- Makes the panel's generator if it is missing (placed now, or lost with a
 -- rollback), then tops it up: fuel to the brim, condition 100, connected,
--- switched on. Nothing while the square is not loaded.
+-- and switches it on while a powered connected pole is within reach
+-- (DelHeat.panelPowered, DH_Power.lua), off otherwise. Nothing while the
+-- square is not loaded.
 function keepPanel(s, key)
 	local panel = s.panels[key]
 	local x, y, z = DelHeat.unkey(key)
@@ -871,11 +873,20 @@ function keepPanel(s, key)
 		gen:setFuel(gen:getMaxFuel())
 		touched = true
 	end
-	if not gen:isActivated() then
-		gen:setActivated(true)
+	local on = not DelHeat.panelPowered or DelHeat.panelPowered(x, y, z)
+	if gen:isActivated() ~= on then
+		gen:setActivated(on)
 		touched = true
 	end
 	if touched then gen:sync() end
+end
+
+-- Every panel, after the power lines changed (DH_Power.lua).
+function DelHeat.refreshPanels()
+	local s = state()
+	for key, _ in pairs(s.panels) do
+		keepPanel(s, key)
+	end
 end
 
 -- Switches the panel's generator off and takes it away.
@@ -1005,6 +1016,9 @@ function Commands.info(player, args)
 		local gen = panelGenerator(getCell():getGridSquare(x, y, z))
 		out.by = panel and panel.by
 		out.on = gen ~= nil and gen:isActivated()
+		local feed = DelHeat.panelFeed and DelHeat.panelFeed(x, y, z)
+		if feed then out.pole, out.poleDist, out.polePowered, out.netPoles = feed.pole, feed.dist, feed.powered, feed.poles end
+		out.reach = DelHeat.PANEL_REACH
 		out.range = math.floor(tonumber(SandboxVars.GeneratorTileRange) or 20)
 		out.floors = math.floor(tonumber(SandboxVars.GeneratorVerticalPowerRange) or 3)
 	elseif kind == MILL then

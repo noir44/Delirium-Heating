@@ -270,8 +270,15 @@ function DH_Window:panel(d, y)
 	else
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelOff"), RED)
 	end
+	-- The pole it takes the power from.
+	if not d.pole then
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelNoPole", tostring(d.reach or DelHeat.PANEL_REACH)), RED)
+	elseif d.polePowered then
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelPoleOn", tostring(d.poleDist or 0), tostring(d.netPoles or 1)), GREEN)
+	else
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelPoleOff", tostring(d.poleDist or 0), tostring(d.netPoles or 1)), RED)
+	end
 	y = self:addLine(y, getText("IGUI_DelHeat_PanelRange", tostring(d.range or 20), tostring(d.floors or 3)))
-	y = self:addLine(y, getText("IGUI_DelHeat_PanelPrototype"), GREY)
 	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 	return y
 end

@@ -143,6 +143,16 @@ function Replies.info(args)
 	DH_Window.onInfo(args)
 end
 
+-- The network of a vanilla utility pole (DH_Power.lua).
+function Replies.poleInfo(args)
+	if not args.connected then
+		halo(getText(args.known and "IGUI_DelHeat_PoleNotConnected" or "IGUI_DelHeat_PoleUnknown"))
+		return
+	end
+	halo(getText(args.powered and "IGUI_DelHeat_PoleNetOn" or "IGUI_DelHeat_PoleNetOff",
+		tostring(args.poles or 1), tostring(args.sources or 0)))
+end
+
 local function onServerCommand(module, command, args)
 	if module ~= MODULE then return end
 	local handler = Replies[command]
@@ -372,6 +382,57 @@ local function buildMenu(context, player, admin)
 	end
 end
 
+-- ---------------------------------------------------------------------------
+-- Vanilla utility poles: connect, disconnect, the network (DH_Power.lua)
+-- ---------------------------------------------------------------------------
+
+-- The pole among the clicked objects: x, y of its base, or nil.
+local function poleClicked(worldobjects)
+	for _, object in ipairs(worldobjects) do
+		if DelHeat.polePartLevel(object) then
+			local square = object:getSquare()
+			if square then return square:getX(), square:getY() end
+		end
+	end
+	return nil
+end
+
+local function whyNotConnect(player)
+	if DelHeat.isAdmin(player) then return nil end
+	if not DelHeat.playersBuild() then return "IGUI_DelHeat_NoRights" end
+	if not DelHeat.isService(player, DelHeat.POWER_ACTIVITY) then return "IGUI_DelHeat_NotPowerService" end
+	return nil
+end
+
+local function poleWork(player, x, y, command)
+	DelHeat.act(player, { { x = x, y = y, z = 0 } }, command, { x = x, y = y }, DelHeat.POLE_TIME, true)
+end
+
+local function poleMenu(context, player, x, y)
+	local lamp = DelHeat.poleLamp(x, y)
+	local parent = context:addOption(getText("IGUI_DelHeat_Pole"))
+	local stateKey = not lamp and "IGUI_DelHeat_PoleStateNone"
+		or (lamp.lit and "IGUI_DelHeat_PoleStateOn" or "IGUI_DelHeat_PoleStateOff")
+	parent.toolTip = tooltip({ getText(stateKey) })
+	local sub = ISContextMenu:getNew(context)
+	context:addSubMenu(parent, sub)
+	local why = whyNotConnect(player)
+	if not lamp then
+		local option = sub:addOption(getText("IGUI_DelHeat_PoleConnect"), player, poleWork, x, y, "poleConnect")
+		if not why and not DelHeat.isAdmin(player) and DelHeat.countOf(player, DelHeat.POLE_WIRE) < 1 then
+			why = "IGUI_DelHeat_PoleNeedWire"
+		end
+		if why then disable(option, why) else option.toolTip = tooltip({ getText("IGUI_DelHeat_PoleConnectTip") }) end
+	else
+		local option = sub:addOption(getText("IGUI_DelHeat_PoleDisconnect"), player, poleWork, x, y, "poleDisconnect")
+		if why then disable(option, why) end
+	end
+	sub:addOption(getText("IGUI_DelHeat_PoleNetwork"), "poleInfo", DelHeat.send, { x = x, y = y })
+	if lamp and DelHeat.isAdmin(player) then
+		sub:addOption(getText("IGUI_DelHeat_PoleSource"), "poleSource", DelHeat.send, { x = x, y = y })
+	end
+end
+
 local function onFill(playerNum, context, worldobjects, test)
 	if test then return end
 	local player = getSpecificPlayer(playerNum)
@@ -387,6 +448,9 @@ local function onFill(playerNum, context, worldobjects, test)
 		end
 	end
 	if not square then return end
+
+	local px, py = poleClicked(worldobjects)
+	if px then poleMenu(context, player, px, py) end
 
 	if node then
 		local option = context:addOption(getText("IGUI_DelHeat_Kind_" .. DelHeat.NAME[node.kind]), player,

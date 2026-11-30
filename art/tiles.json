@@ -2,7 +2,7 @@
   "pack": "delheat",
   "tileset": "delheat_01",
   "columns": 8,
-  "rows": 10,
+  "rows": 12,
   "tiles": [
     {
       "index": 0,
@@ -499,6 +499,134 @@
         "IsMoveAble": "",
         "PickUpWeight": "60",
         "solidtrans": ""
+      }
+    },
+    {
+      "index": 80,
+      "png": "frames/delheat_01_80.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 81,
+      "png": "frames/delheat_01_81.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 82,
+      "png": "frames/delheat_01_82.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 83,
+      "png": "frames/delheat_01_83.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 84,
+      "png": "frames/delheat_01_84.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 85,
+      "png": "frames/delheat_01_85.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 86,
+      "png": "frames/delheat_01_86.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 87,
+      "png": "frames/delheat_01_87.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 88,
+      "png": "frames/delheat_01_88.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 89,
+      "png": "frames/delheat_01_89.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 90,
+      "png": "frames/delheat_01_90.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 91,
+      "png": "frames/delheat_01_91.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 92,
+      "png": "frames/delheat_01_92.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 93,
+      "png": "frames/delheat_01_93.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 94,
+      "png": "frames/delheat_01_94.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
+      }
+    },
+    {
+      "index": 95,
+      "png": "frames/delheat_01_95.png",
+      "props": {
+        "BlocksPlacement": "",
+        "alwaysDraw": ""
       }
     }
   ]

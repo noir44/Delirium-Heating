@@ -100,6 +100,66 @@ DelHeat.TOOL = "Base.PipeWrench"
 -- supply company: only its head and staff build and take apart the network.
 DelHeat.ACTIVITY = "heating"
 if DelEcon.addActivity then DelEcon.addActivity(DelHeat.ACTIVITY, "IGUI_DelHeat_Activity") end
+-- The power supply company: connects the vanilla utility poles.
+DelHeat.POWER_ACTIVITY = "power"
+if DelEcon.addActivity then DelEcon.addActivity(DelHeat.POWER_ACTIVITY, "IGUI_DelHeat_PowerActivity") end
+
+-- ---------------------------------------------------------------------------
+-- Power lines on the vanilla utility poles (appliances_com_01: base 88 or 94
+-- on level 0, 89 / 95 on level 1, the crossarm 90..93 on level 2). A player
+-- connects a pole; the connected poles wired to each other (the map's own
+-- wires, server/DH_PoleData.lua) make a network, powered when it has a
+-- source. A connected pole shows a transformer with a lamp on level 2:
+-- green with power, dark without. A house panel takes the power of a
+-- connected pole within PANEL_REACH cells.
+-- ---------------------------------------------------------------------------
+
+DelHeat.POLE_TILESET = "appliances_com_01_"
+-- Sprites of a pole by level: what the player may click.
+DelHeat.POLE_PARTS = { [88] = 0, [94] = 0, [89] = 1, [95] = 1, [90] = 2, [91] = 2, [92] = 2, [93] = 2 }
+DelHeat.POLE_LAMP_Z = 2
+-- Lamp transformers: LAMP_FIRST + 2 * (variant - 1) + (1 when lit); the
+-- variants are crossarm + side (art/lamp_transformers.py).
+DelHeat.LAMP_FIRST = 80
+DelHeat.LAMP_VARIANTS = { "92a", "92b", "93a", "93b", "90a", "90b", "91a", "91b" }
+DelHeat.POLE_WIRE = "Base.ElectricWire"
+DelHeat.PANEL_REACH = 10
+DelHeat.POLE_TIME = 300
+
+function DelHeat.lampSprite(variant, lit)
+	return DelHeat.TILESET .. tostring(DelHeat.LAMP_FIRST + 2 * ((tonumber(variant) or 1) - 1) + (lit and 1 or 0))
+end
+
+-- nil, or { lit = bool } for a lamp transformer sprite.
+function DelHeat.lampOf(name)
+	if not name or string.sub(name, 1, #DelHeat.TILESET) ~= DelHeat.TILESET then return nil end
+	local index = tonumber(string.sub(name, #DelHeat.TILESET + 1))
+	if not index or index < DelHeat.LAMP_FIRST or index >= DelHeat.LAMP_FIRST + 2 * #DelHeat.LAMP_VARIANTS then
+		return nil
+	end
+	return { lit = (index - DelHeat.LAMP_FIRST) % 2 == 1 }
+end
+
+-- The level of a vanilla pole part, or nil when the object is none.
+function DelHeat.polePartLevel(object)
+	local sprite = object and object.getSprite and object:getSprite()
+	local name = sprite and sprite:getName()
+	if not name or string.sub(name, 1, #DelHeat.POLE_TILESET) ~= DelHeat.POLE_TILESET then return nil end
+	return DelHeat.POLE_PARTS[tonumber(string.sub(name, #DelHeat.POLE_TILESET + 1)) or -1]
+end
+
+-- The lamp on a pole as the client sees it: nil (not connected) or { lit }.
+function DelHeat.poleLamp(x, y)
+	local square = getCell():getGridSquare(x, y, DelHeat.POLE_LAMP_Z)
+	if not square then return nil end
+	local objects = square:getObjects()
+	for i = 0, objects:size() - 1 do
+		local sprite = objects:get(i):getSprite()
+		local lamp = DelHeat.lampOf(sprite and sprite:getName())
+		if lamp then return lamp end
+	end
+	return nil
+end
 
 -- By the pipe a pump stands along: "E" east-west, "S" north-south.
 DelHeat.SPRITE_PUMP = { E = 16, S = 42 }
@@ -545,17 +605,19 @@ function DelHeat.needsService(name)
 	return name ~= "radiator" and name ~= "mill"
 end
 
--- Head or staff of an organization with the heat supply activity. Admin
+-- Head or staff of an organization with the heat supply activity (or the
+-- one given: DelHeat.POWER_ACTIVITY). Admin
 -- rights are asked separately. The state is the server's own on the server
 -- and Economy's read-only copy on a client.
-function DelHeat.isService(player)
+function DelHeat.isService(player, activity)
+	activity = activity or DelHeat.ACTIVITY
 	if not player then return false end
 	-- A Delirium Economy without activities: no filter.
 	if not DelEcon.hasActivity then return true end
 	local state = DelEcon.getState()
 	for _, id in ipairs(DelEcon.hallIds(state)) do
 		local hall = state.halls[id]
-		if DelEcon.hasActivity(hall, DelHeat.ACTIVITY)
+		if DelEcon.hasActivity(hall, activity)
 			and (DelEcon.isMayorOf(hall, player) or DelEcon.isStaffOf(hall, player)) then
 			return true
 		end

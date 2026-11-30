@@ -14,6 +14,8 @@ import os
 import numpy as np
 from PIL import Image
 
+import lamp_transformers
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, "raw")
 FRAMES = os.path.join(HERE, "frames")
@@ -38,6 +40,11 @@ COLD_RISER = 64
 # House power panel at the four walls; GeneratorSound gives its generator
 # object our quiet hum instead of an engine (IsoGenerator.getSoundPrefix).
 PANEL = {"N": 75, "W": 76, "S": 77, "E": 78}
+# Transformers with a signal lamp for the connected vanilla utility poles
+# (lamp_transformers.py): 80 + 2 * variant + (1 when lit), the variants in
+# the order of DelHeat.LAMP_VARIANTS.
+LAMP_FIRST = 80
+LAMP_VARIANTS = [(92, "a"), (92, "b"), (93, "a"), (93, "b"), (90, "a"), (90, "b"), (91, "a"), (91, "b")]
 PALLET = {65: ("DelHeat.Mov_PalletPipe", "Pallet of Heating Pipes"),
           66: ("DelHeat.Mov_PalletColdPipe", "Pallet of Cold Water Pipes")}
 # One level up is 192 px at 2x.
@@ -209,7 +216,10 @@ def tiles_json():
     for index, (item, name) in PALLET.items():
         add(index, {"BlocksPlacement": "", "CustomItem": item, "CustomName": name, "IsLow": "",
                     "IsMoveAble": "", "PickUpWeight": "60", "solidtrans": ""})
-    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 10, "tiles": tiles}
+    for i in range(len(LAMP_VARIANTS) * 2):
+        # As the vanilla transformers.
+        add(LAMP_FIRST + i, {"BlocksPlacement": "", "alwaysDraw": ""})
+    spec = {"pack": "delheat", "tileset": TILESET, "columns": 8, "rows": 12, "tiles": tiles}
     with open(os.path.join(HERE, "tiles.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(spec, indent=2) + "\n")
 
@@ -234,6 +244,10 @@ def main():
         single("panel_" + facing, index)
     for name in STRUCTURES:
         structure(name)
+    for i, (arm, side) in enumerate(LAMP_VARIANTS):
+        for lit in (False, True):
+            img = lamp_transformers.transformer(arm, side, lit)
+            img.save(os.path.join(FRAMES, f"{TILESET}_{LAMP_FIRST + 2 * i + (1 if lit else 0)}.png"))
     tiles_json()
 
     icon(frame(10), "Pipe")

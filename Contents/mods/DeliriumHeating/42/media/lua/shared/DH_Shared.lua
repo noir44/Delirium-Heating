@@ -122,9 +122,20 @@ DelHeat.TOOL = "Base.PipeWrench"
 -- supply company: only its head and staff build and take apart the network.
 DelHeat.ACTIVITY = "heating"
 if DelEcon.addActivity then DelEcon.addActivity(DelHeat.ACTIVITY, "IGUI_DelHeat_Activity") end
--- The power supply company: connects the vanilla utility poles.
+-- The power supply company: connects the vanilla utility poles, puts up
+-- house panels. It is also a metered service of the safehouses: a panel
+-- meters its house in kWh, the month's bill is kWh x the company's price
+-- (Delirium Economy, DelEcon.METERED; an older Economy only has the activity).
 DelHeat.POWER_ACTIVITY = "power"
-if DelEcon.addActivity then DelEcon.addActivity(DelHeat.POWER_ACTIVITY, "IGUI_DelHeat_PowerActivity") end
+if DelEcon.METERED and DelEcon.addService then
+	DelEcon.addService(DelHeat.POWER_ACTIVITY, "IGUI_DelHeat_PowerActivity", false, "IGUI_DelHeat_Kwh")
+elseif DelEcon.addActivity then
+	DelEcon.addActivity(DelHeat.POWER_ACTIVITY, "IGUI_DelHeat_PowerActivity")
+end
+-- The idle draw of a vanilla generator, in its own consumption units
+-- (IsoGenerator.setSurroundingElectricity starts the sum with it): a house
+-- panel does not bill it.
+DelHeat.GENERATOR_IDLE = 0.02
 
 -- ---------------------------------------------------------------------------
 -- Power lines on the vanilla utility poles (appliances_com_01: base 88 or 94
@@ -502,6 +513,11 @@ function DelHeat.stationLoad() return number(sandbox().StationLoad, 20, 0) end
 -- Fuel units a petrol tank, a gas tank or a coal feeder holds.
 function DelHeat.storeCapacity() return number(sandbox().StoreCapacity, 2000, 1) end
 function DelHeat.panelLoad() return number(sandbox().PanelLoad, 4, 0) end
+-- Load on the station per kW the house panels of its network draw.
+function DelHeat.panelLoadPerKw() return number(sandbox().PanelLoadPerKw, 2, 0) end
+-- kW per vanilla generator consumption unit (a fridge with a freezer is
+-- 0.13, a lit lamp 0.002, a stove 0.09).
+function DelHeat.kwPerUnit() return number(sandbox().KwPerUnit, 10, 0) end
 function DelHeat.heatUpPerMinute() return number(sandbox().HeatUpPerMinute, 1, 0.01) end
 function DelHeat.coolDownPerMinute() return number(sandbox().CoolDownPerMinute, 0.25, 0.01) end
 -- Water: litres in a boiler's tank, lost per game hour while it burns, and
@@ -921,4 +937,39 @@ function DelHeat.isService(player, activity)
 		end
 	end
 	return false
+end
+
+-- The power supply companies a house panel may be put up for: the ones the
+-- player heads or works for, every one for an admin. { { id, hall } } in
+-- Economy's order; empty without Economy's organizations.
+function DelHeat.powerHalls(player)
+	local out = {}
+	if not player or not DelEcon.hasActivity or not DelEcon.getState then return out end
+	local state = DelEcon.getState()
+	local admin = DelHeat.isAdmin(player)
+	for _, id in ipairs(DelEcon.hallIds(state)) do
+		local hall = state.halls[id]
+		if DelEcon.hasActivity(hall, DelHeat.POWER_ACTIVITY)
+			and (admin or DelEcon.isMayorOf(hall, player) or DelEcon.isStaffOf(hall, player)) then
+			table.insert(out, { id = id, hall = hall })
+		end
+	end
+	return out
+end
+
+-- The company a panel is put up for out of the one asked (nil: the only
+-- one the player may pick): id, or nil and why not (a translation key).
+-- Nil and nil: no company at all - an admin's panel, not billed.
+function DelHeat.panelHall(player, asked)
+	local halls = DelHeat.powerHalls(player)
+	if asked ~= nil then
+		for _, entry in ipairs(halls) do
+			if entry.id == asked then return asked, nil end
+		end
+		return nil, "IGUI_DelHeat_NotPowerService"
+	end
+	if #halls == 1 then return halls[1].id, nil end
+	if #halls > 1 then return nil, "IGUI_DelHeat_PanelPickHall" end
+	if DelHeat.isAdmin(player) then return nil, nil end
+	return nil, "IGUI_DelHeat_NotPowerService"
 end

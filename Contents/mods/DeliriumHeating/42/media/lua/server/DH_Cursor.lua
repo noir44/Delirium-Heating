@@ -342,7 +342,7 @@ function DH_Cursor:create(x, y, z, north, sprite)
 		DelHeat.act(player, { here }, "place", { x = x, y = y, z = z, kind = self.kind, facing = self:facing(), site = true },
 			DelHeat.SITE_START_TIME)
 	else
-		DelHeat.act(player, { here }, "place", { x = x, y = y, z = z, kind = self.kind, facing = self:facing() },
+		DelHeat.act(player, { here }, "place", { x = x, y = y, z = z, kind = self.kind, facing = self:facing(), hall = self.hall },
 			DelHeat.TIME[self.kind])
 	end
 	if not self.keep then getCell():setDrag(nil, self.player) end
@@ -351,7 +351,8 @@ end
 -- kind: a part of DelHeat.PARTS, or "unpipe" to take pipes off. site: lay
 -- out a construction site of the part (DelHeat.SITE_PLANS); the ghost shows
 -- the finished part.
-function DH_Cursor:new(character, kind, site)
+-- hall: the power company a house panel is put up for.
+function DH_Cursor:new(character, kind, site, hall)
 	local o = {}
 	setmetatable(o, self)
 	self.__index = self
@@ -360,6 +361,7 @@ function DH_Cursor:new(character, kind, site)
 	o.player = character:getPlayerNum()
 	o.kind = kind
 	o.site = site == true and DelHeat.SITE_PLANS[kind] ~= nil
+	o.hall = hall
 	o.pipes = DelHeat.isPipeName(kind) or kind == "unpipe"
 	-- The water a pipe cursor lays a pipe for.
 	o.medium = kind == "coldpipe" and DelHeat.COLD_WATER or DelHeat.HOT_WATER
@@ -378,8 +380,8 @@ function DH_Cursor:new(character, kind, site)
 	return o
 end
 
-function DH_Cursor.start(player, kind, site)
-	getCell():setDrag(DH_Cursor:new(player, kind, site), player:getPlayerNum())
+function DH_Cursor.start(player, kind, site, hall)
+	getCell():setDrag(DH_Cursor:new(player, kind, site, hall), player:getPlayerNum())
 	local hint = "IGUI_DelHeat_CursorHint"
 	if site and kind == "intake" then
 		hint = "IGUI_DelHeat_CursorHintPlain"

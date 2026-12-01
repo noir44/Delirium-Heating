@@ -174,7 +174,7 @@ local function compute(s)
 	for key, _ in pairs(s.poles) do
 		if not netOf[key] then
 			id = id + 1
-			local net = { poles = 0, sources = 0, stations = 0, panels = 0, turbines = 0 }
+			local net = { poles = 0, sources = 0, stations = 0, panels = 0, turbines = 0, panelKeys = {} }
 			nets[id] = net
 			netOf[key] = id
 			local stack = { key }
@@ -214,7 +214,10 @@ local function compute(s)
 				if dist <= DelHeat.PANEL_REACH and (not bestDist or dist < bestDist) then best, bestDist = net, dist end
 			end
 		end
-		if best then best.panels = best.panels + 1 end
+		if best then
+			best.panels = best.panels + 1
+			table.insert(best.panelKeys, key)
+		end
 	end
 	grid = { netOf = netOf, nets = nets }
 	gridDirty = false
@@ -336,7 +339,9 @@ function DelHeat.turbineFeed(anchor)
 end
 
 -- A turbine set's load on its boilers, in radiators: its own, and the
--- panels of its network shared among the sets joined to it.
+-- panels of its network shared among the sets joined to it - PanelLoad for
+-- each, PanelLoadPerKw for every kW the houses draw (the panels' last hourly
+-- reading, DH_Server.lua).
 function DelHeat.turbineLoad(anchor)
 	local s = state()
 	local turbine = s.turbines and s.turbines[anchor]
@@ -344,7 +349,21 @@ function DelHeat.turbineLoad(anchor)
 	if not turbine then return load end
 	local key = turbinePole(s, anchor, turbine)
 	local net = key and netOfPole(s, key)
-	if net and net.turbines > 0 then load = load + DelHeat.panelLoad() * net.panels / net.turbines end
+	if net and net.turbines > 0 then
+		-- Panels of one house read the same appliances: its highest counts.
+		local kw, houseKw = 0, {}
+		for _, panelKey in ipairs(net.panelKeys or {}) do
+			local panel = s.panels[panelKey]
+			local used = panel and panel.on and tonumber(panel.kw) or 0
+			if panel and panel.house then
+				houseKw[panel.house] = math.max(houseKw[panel.house] or 0, used)
+			else
+				kw = kw + used
+			end
+		end
+		for _, used in pairs(houseKw) do kw = kw + used end
+		load = load + (DelHeat.panelLoad() * net.panels + DelHeat.panelLoadPerKw() * kw) / net.turbines
+	end
 	return load
 end
 

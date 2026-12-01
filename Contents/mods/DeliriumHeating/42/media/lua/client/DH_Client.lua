@@ -373,8 +373,9 @@ function DelHeat.whyNotBuild(player, name)
 	return nil
 end
 
-local function startCursor(player, name)
-	DH_Cursor.start(player, name)
+-- hall: the power company a house panel is put up for.
+local function startCursor(player, name, hall)
+	DH_Cursor.start(player, name, nil, hall)
 end
 
 local function startSite(player, name)
@@ -428,11 +429,32 @@ end
 
 -- "Place": the parts of the section the player carries (an admin: all of
 -- them), each starting the placement cursor.
+local function hallTitle(entry)
+	if DelEcon.hallName then return DelEcon.hallName(entry.hall) end
+	return entry.hall.name ~= "" and entry.hall.name or entry.id
+end
+
+-- One "place" option. A house panel is put up for a power company: the
+-- only one the player works for straight away, a submenu of them for several.
+local function placeOption(menu, player, name, title)
+	title = title or getText("IGUI_DelHeat_Kind_" .. name)
+	local why = DelHeat.whyNotBuild(player, name)
+	local halls = name == "panel" and DelHeat.powerHalls(player) or {}
+	if #halls > 1 then
+		local sub = subMenu(menu, title, getText("IGUI_DelHeat_PanelPickHall"))
+		for _, entry in ipairs(halls) do
+			local option = sub:addOption(hallTitle(entry), player, startCursor, name, entry.id)
+			if why then disable(option, why) end
+		end
+		return
+	end
+	local option = menu:addOption(title, player, startCursor, name, halls[1] and halls[1].id or nil)
+	if why then disable(option, why) end
+end
+
 local function placeOptions(menu, player, names)
 	for _, name in ipairs(names) do
-		local option = menu:addOption(getText("IGUI_DelHeat_Kind_" .. name), player, startCursor, name)
-		local why = DelHeat.whyNotBuild(player, name)
-		if why then disable(option, why) end
+		placeOption(menu, player, name)
 	end
 end
 
@@ -730,9 +752,7 @@ local function onFillInventory(playerNum, context, items)
 	local fullType = item:getFullType()
 	for _, name in ipairs(DelHeat.PARTS) do
 		if DelHeat.ITEM[name] == fullType then
-			local option = context:addOption(getText("IGUI_DelHeat_PlaceItem"), player, startCursor, name)
-			local why = DelHeat.whyNotBuild(player, name)
-			if why then disable(option, why) end
+			placeOption(context, player, name, getText("IGUI_DelHeat_PlaceItem"))
 			return
 		end
 	end

@@ -256,6 +256,28 @@ option DelHeat.PanelLoad
 	translation = DelHeat_PanelLoad,
 }
 
+option DelHeat.PanelLoadPerKw
+{
+	type = double,
+	min = 0.0,
+	max = 1000.0,
+	default = 2.0,
+
+	page = DelHeat,
+	translation = DelHeat_PanelLoadPerKw,
+}
+
+option DelHeat.KwPerUnit
+{
+	type = double,
+	min = 0.0,
+	max = 1000.0,
+	default = 10.0,
+
+	page = DelHeat,
+	translation = DelHeat_KwPerUnit,
+}
+
 option DelHeat.StoreCapacity
 {
 	type = double,

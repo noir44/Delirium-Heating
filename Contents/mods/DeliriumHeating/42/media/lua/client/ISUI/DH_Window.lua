@@ -275,13 +275,46 @@ function DH_Window:intake(d, y)
 	return y
 end
 
--- House power panel (prototype): on or off, how far it powers the house.
+-- The power company of a panel and the house's bill, from Delirium
+-- Economy's copy of the state.
+function DH_Window:panelBill(d, y)
+	local POWER = DelHeat.POWER_ACTIVITY
+	local state = DelEcon.getState and DelEcon.getState()
+	local hall = d.hall and DelEcon.getHall and DelEcon.getHall(state, d.hall)
+	if hall then
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelHall", DelEcon.hallName(hall)))
+	elseif not d.hall then
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelFree"), GREY)
+	end
+	y = self:addLine(y, getText("IGUI_DelHeat_PanelKw", string.format("%.2f", tonumber(d.kw) or 0)))
+	local safehouse = d.house and DelEcon.findSafehouse and DelEcon.findSafehouse(d.house)
+	if not safehouse or not DelEcon.serviceUsage then return y end
+	local id, provider, charged = DelEcon.houseService(state, safehouse, POWER)
+	if not provider then return y end
+	if not charged then return self:addLine(y, getText("IGUI_DelHeat_PanelNoCharge"), GREY) end
+	local used = DelEcon.serviceUsage(state, safehouse, POWER)
+	local price = DelEcon.servicePrice(provider, POWER)
+	y = self:addLine(y, getText("IGUI_DelHeat_PanelBill", string.format("%.1f", used), Currency.format(price),
+		Currency.format(DelShops.round(used * price))))
+	local debt = DelEcon.debtTo(DelEcon.houseEntry(state, safehouse), id)
+	if debt > 0 and not d.cut then
+		local _, left = DelEcon.isServiceCut(state, safehouse, POWER)
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelDebt", Currency.format(debt), tostring(left or 0)), RED)
+	end
+	return y
+end
+
+-- House power panel: on or off, the company and the bill, how far it
+-- powers the house.
 function DH_Window:panel(d, y)
-	if d.on then
+	if d.cut then
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelCut"), RED)
+	elseif d.on then
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelOn"), GREEN)
 	else
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelOff"), RED)
 	end
+	y = self:panelBill(d, y)
 	-- The pole it takes the power from.
 	if not d.pole then
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelNoPole", tostring(d.reach or DelHeat.PANEL_REACH)), RED)

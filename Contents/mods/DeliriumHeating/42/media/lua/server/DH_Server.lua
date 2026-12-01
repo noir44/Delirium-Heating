@@ -12,7 +12,11 @@
 --   boilers = { [anchor] = { facing, fuel, water, temp, on, by } }
 --   intakes = { [anchor] = { powered, by } }
 --   mills   = { [anchor] = { facing, by } }   pipe mills, no part of the network
---   panels  = { [cell] = { facing, by } }      house power panels (prototype)
+--   panels  = { [cell] = { facing, by, hall, house, kw, on, cut } }  house
+--             power panels: hall = the power company (Economy id), house =
+--             the safehouse key it meters (DelEcon.houseKey), kw = the last
+--             draw read off its generator, on = powered and not cut off,
+--             cut = cut off for the house's debt to the company
 --   turbines = { [anchor] = { facing, running, by } }
 --   stores  = { [anchor] = { facing, type, fuel, by } }   fuel stores
 --   sites   = { [anchor] = { name, facing, have = { [need] = count }, by } }
@@ -129,6 +133,51 @@ end
 
 -- Of a part by its name in DelHeat.ITEM: "admin", "player", or nil after
 -- telling the player why not.
+-- ---------------------------------------------------------------------------
+-- House panels and the power company (Delirium Economy)
+-- ---------------------------------------------------------------------------
+
+-- An organization for a notice: its name, the id for the nameless one.
+local function hallTitle(hallId)
+	local hall = DelEcon.getHall and DelEcon.getHall(DelEcon.getState(), hallId)
+	if hall and hall.name and hall.name ~= "" then return hall.name end
+	return tostring(hallId or "?")
+end
+
+local function isOfficial(player, hallId)
+	local hall = DelEcon.getHall and DelEcon.getHall(DelEcon.getState(), hallId)
+	return hall ~= nil and (DelEcon.isMayorOf(hall, player) or DelEcon.isStaffOf(hall, player))
+end
+
+-- Panels of one company in one safehouse.
+local function housePanels(s, house, hallId)
+	local count = 0
+	for _, panel in pairs(s.panels) do
+		if panel.house == house and panel.hall == hallId then count = count + 1 end
+	end
+	return count
+end
+
+-- Cut off: the house has owed its power company longer than the company's
+-- grace days (DelEcon.isServiceCut).
+local function panelCut(panel)
+	if not panel.house or not DelEcon.isServiceCut then return false end
+	local safehouse = DelEcon.findSafehouse(panel.house)
+	if not safehouse then return false end
+	return DelEcon.isServiceCut(DelEcon.getState(), safehouse, DelHeat.POWER_ACTIVITY) == true
+end
+
+-- A notice to the members of a safehouse who are online.
+local function tellHouse(house, key, arg1)
+	local safehouse = house and DelEcon.findSafehouse(house)
+	if not safehouse then return end
+	local online = getOnlinePlayers()
+	for i = 0, online:size() - 1 do
+		local p = online:get(i)
+		if DelEcon.isMember(safehouse, p:getUsername()) then notify(p, key, arg1) end
+	end
+end
+
 local function builderOf(player, name)
 	if DelHeat.isAdmin(player) then return "admin" end
 	if not DelHeat.playersBuild() then
@@ -739,6 +788,22 @@ function Commands.place(player, args)
 		if not why and name == "panel" and not square:has(IsoFlagType.exterior) then why = "IGUI_DelHeat_PanelOutside" end
 		if why then return notify(player, why) end
 	end
+	-- A house panel: the power company it is for (the player picks it) and
+	-- the safehouse it meters; a player puts one up only in a safehouse.
+	local panelHallId, panelHouse
+	if name == "panel" and not site then
+		local why
+		panelHallId, why = DelHeat.panelHall(player, args.hall)
+		if why then return notify(player, why) end
+		panelHouse = SafeHouse.getSafeHouse(getCell():getGridSquare(x, y, z))
+		if not panelHouse and who == "player" then return notify(player, "IGUI_DelHeat_PanelNoHouse") end
+		-- One company per house: another one's panels have to come down first.
+		local other = panelHouse and panelHallId and DelEcon.entryService
+			and DelEcon.entryService(DelEcon.houseEntry(DelEcon.getState(), panelHouse), DelHeat.POWER_ACTIVITY)
+		if other and other ~= panelHallId and housePanels(s, DelEcon.houseKey(panelHouse), other) > 0 then
+			return notify(player, "IGUI_DelHeat_PanelOtherHall", hallTitle(other))
+		end
+	end
 	if who == "player" then
 		if not near(player, x, y, z, size) then return notify(player, "IGUI_DelHeat_ComeCloser") end
 		if name == "intake" and not waterNear(x, y, z, size) then return notify(player, "IGUI_DelHeat_NeedWater") end
@@ -780,7 +845,8 @@ function Commands.place(player, args)
 			s.nodes[ckey] = SUPPORT
 		elseif name == "panel" then
 			s.nodes[ckey] = PANEL
-			s.panels[ckey] = { facing = facing, by = player:getUsername() }
+			s.panels[ckey] = { facing = facing, by = player:getUsername(), hall = panelHallId,
+				house = panelHouse and DelEcon.houseKey(panelHouse) or nil }
 		elseif name == "coldpipe" then
 			s.nodes[ckey] = COLD
 		else
@@ -788,7 +854,13 @@ function Commands.place(player, args)
 		end
 	end
 	redrawAround(s, cells)
-	if name == "panel" then keepPanel(s, key) end
+	if name == "panel" then
+		-- The house pays the company from now on (Economy: bound and ticked).
+		if panelHouse and panelHallId and DelEcon.bindService then
+			DelEcon.bindService(panelHouse, DelHeat.POWER_ACTIVITY, panelHallId, player:getUsername())
+		end
+		keepPanel(s, key)
+	end
 	changed(s)
 	if (name == "panel" or name == "turbine") and DelHeat.powerChanged then DelHeat.powerChanged() end
 	notify(player, "IGUI_DelHeat_Placed")
@@ -907,6 +979,11 @@ function Commands.remove(player, args)
 	if site then partName = site.name end
 	local who = builderOf(player, partName)
 	if not who then return end
+	-- A house panel comes down by the staff of its own company.
+	local panel = kind == PANEL and s.panels[key]
+	if who == "player" and panel and panel.hall and not isOfficial(player, panel.hall) then
+		return notify(player, "IGUI_DelHeat_PanelNotYours", hallTitle(panel.hall))
+	end
 	if site then
 		size = DelHeat.siteSize(DelHeat.siteShape(site.name), site.facing)
 	elseif anchor and s.boilers[anchor] then
@@ -1001,7 +1078,18 @@ end
 function keepPanel(s, key)
 	local panel = s.panels[key]
 	local x, y, z = DelHeat.unkey(key)
-	local square = panel and x and getCell():getGridSquare(x, y, z)
+	if not panel or not x then return end
+	-- On while powered and not cut off for debt; kept for an unloaded panel
+	-- too, the hourly meter reads it.
+	local cut = panelCut(panel)
+	if cut ~= (panel.cut == true) then
+		panel.cut = cut or nil
+		log(string.format("Panel %s at %s (house %s, hall %s)", cut and "cut off" or "back on", key,
+			tostring(panel.house), tostring(panel.hall)))
+		if cut then tellHouse(panel.house, "IGUI_DelHeat_PanelCutNotice", hallTitle(panel.hall)) end
+	end
+	panel.on = (not DelHeat.panelPowered or DelHeat.panelPowered(x, y, z)) and not cut
+	local square = getCell():getGridSquare(x, y, z)
 	if not square then return end
 	local gen = panelGenerator(square)
 	if not gen then
@@ -1028,13 +1116,41 @@ function keepPanel(s, key)
 		gen:setFuel(gen:getMaxFuel())
 		touched = true
 	end
-	local on = not DelHeat.panelPowered or DelHeat.panelPowered(x, y, z)
+	local on = panel.on
 	if gen:isActivated() ~= on then
 		gen:setActivated(on)
 		touched = true
 	end
 	if touched then gen:sync() end
 end
+
+-- The house's draw every game hour: the generator's sum of what it powers
+-- (fridges, lamps, stoves... IsoGenerator.getTotalPowerUsing) without its
+-- idle draw, in kW. An unloaded panel keeps its last reading - the freezers
+-- stay cold with nobody near. A panel that is on adds it to its house's bill.
+-- Every generator counts every appliance in its range, so two panels of one
+-- house read the same fridge twice: the house pays its highest reading.
+local function meterPanels()
+	local s = state()
+	local houseKw = {}
+	for key, panel in pairs(s.panels) do
+		local x, y, z = DelHeat.unkey(key)
+		local square = x and getCell():getGridSquare(x, y, z)
+		local gen = square and panelGenerator(square)
+		if gen then
+			local units = gen:isActivated() and math.max(0, gen:getTotalPowerUsing() - DelHeat.GENERATOR_IDLE) or 0
+			panel.kw = math.floor(units * DelHeat.kwPerUnit() * 100 + 0.5) / 100
+		end
+		local used = panel.on and tonumber(panel.kw) or 0
+		if used > 0 and panel.house then houseKw[panel.house] = math.max(houseKw[panel.house] or 0, used) end
+	end
+	if not DelEcon.addUsage then return end
+	for house, kw in pairs(houseKw) do
+		local safehouse = DelEcon.findSafehouse(house)
+		if safehouse then DelEcon.addUsage(safehouse, DelHeat.POWER_ACTIVITY, kw) end
+	end
+end
+Events.EveryHours.Add(meterPanels)
 
 -- Every panel, after the power lines changed (DH_Power.lua).
 function DelHeat.refreshPanels()
@@ -1273,6 +1389,7 @@ function Commands.info(player, args)
 		local panel = s.panels[key]
 		local gen = panelGenerator(getCell():getGridSquare(x, y, z))
 		out.by = panel and panel.by
+		if panel then out.hall, out.house, out.kw, out.cut = panel.hall, panel.house, panel.kw, panel.cut end
 		out.on = gen ~= nil and gen:isActivated()
 		local feed = DelHeat.panelFeed and DelHeat.panelFeed(x, y, z)
 		if feed then out.pole, out.poleDist, out.polePowered, out.netPoles = feed.pole, feed.dist, feed.powered, feed.poles end

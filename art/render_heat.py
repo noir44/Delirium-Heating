@@ -506,10 +506,30 @@ def build_steam_boiler(facing):
     # The power station's boiler (Meshy, concept station_boiler_2): front to
     # the south 3 x 2, its pipes at the east end where the boiler house has
     # its ports; to the east 2 x 3, turned so that they come to the north.
-    if facing == "S":
-        fit_model("station_boiler", 0, 0, 3, 2, 0)
-    else:
-        fit_model("station_boiler", 0, 0, 2, 3, 90)
+    # The model's own pipes go down into its base well short of the cells'
+    # edges, so the network's pipes ended in the air next to it (user's
+    # screenshot, 2026-12-01): stubs out of the base to the ports of the
+    # cell (2, 1) as the boiler house has them (DelHeat.BOILER_PORTS) - hot
+    # out to the east at the middle of the side, cold in from the south.
+    # Built facing south and turned like the boiler house for the east.
+    # Fitted, the model's brick base is x 0.1..2.4, y -0.3..-1.7; its two
+    # pipes come down the east end at x 2.85 (y -0.65 and -1.25) and turn
+    # into the base at the ground (probed 2026-12-01).
+    fit_model("station_boiler", 0, 0, 3, 2, 0)
+    # Hot: from the foot of the front pipe south, then east to the edge.
+    hot = M["steel"]
+    ball((2.85, -1.25, Z_PIPE), R_PIPE, hot)
+    cyl((2.85, -1.25, Z_PIPE), (2.85, -1.5, Z_PIPE), R_PIPE, hot)
+    ball((2.85, -1.5, Z_PIPE), R_PIPE, hot)
+    cyl((2.85, -1.5, Z_PIPE), (3.03, -1.5, Z_PIPE), R_PIPE, hot)
+    # Cold: out of the base's east face near its south corner, then south.
+    cold = M["cold"]
+    cyl((2.25, -1.6, Z_PIPE), (2.5, -1.6, Z_PIPE), R_PIPE, cold)
+    cyl((2.41, -1.6, Z_PIPE), (2.45, -1.6, Z_PIPE), R_PIPE * 1.25, M["dark"])
+    ball((2.5, -1.6, Z_PIPE), R_PIPE, cold)
+    cyl((2.5, -1.6, Z_PIPE), (2.5, -2.03, Z_PIPE), R_PIPE, cold)
+    if facing == "E":
+        transform(Matrix.Translation(Vector((0, -3, 0))) @ Matrix.Rotation(math.radians(90), 4, "Z"))
 
 
 def build_store(kind, facing):

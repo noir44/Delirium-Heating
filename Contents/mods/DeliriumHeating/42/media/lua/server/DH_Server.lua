@@ -1124,30 +1124,107 @@ function keepPanel(s, key)
 	if touched then gen:sync() end
 end
 
--- The house's draw every game hour: the generator's sum of what it powers
--- (fridges, lamps, stoves... IsoGenerator.getTotalPowerUsing) without its
--- idle draw, in kW. An unloaded panel keeps its last reading - the freezers
--- stay cold with nobody near. A panel that is on adds it to its house's bill.
--- Every generator counts every appliance in its range, so two panels of one
--- house read the same fridge twice: the house pays its highest reading.
+local function toKw(units)
+	return math.floor(math.max(0, units) * DelHeat.kwPerUnit() * 100 + 0.5) / 100
+end
+
+-- A vanilla generator's reach (IsoGenerator.isPoweringSquare): a circle of
+-- GeneratorTileRange cells around it, GeneratorVerticalPowerRange levels up
+-- and down; walls do not matter.
+local function generatorReach()
+	local sv = SandboxVars or {}
+	return tonumber(sv.GeneratorTileRange) or 20, tonumber(sv.GeneratorVerticalPowerRange) or 3
+end
+
+-- What one safehouse's appliances draw, in generator units. Counted the way
+-- IsoGenerator.setSurroundingElectricity counts what it powers
+-- (couldBePoweredByGenerator, getGeneratorPowerConsumption > 0 - it is 0 for
+-- a stove or a lamp turned off - nothing on the grid, nothing outdoors unless
+-- AllowExteriorGenerator), but only on the safehouse's own cells that one of
+-- its working panels reaches: each appliance once however many panels see
+-- it, and the neighbours' never. nil when such a cell is not loaded.
+local function houseUnits(safehouse, sources)
+	local radius, levels = generatorReach()
+	local reach2 = radius * radius
+	local outdoors = SandboxVars and SandboxVars.AllowExteriorGenerator
+	local cell = getCell()
+	local x0, y0 = safehouse:getX(), safehouse:getY()
+	local units = 0
+	for x = x0, x0 + safehouse:getW() - 1 do
+		for y = y0, y0 + safehouse:getH() - 1 do
+			local zMin, zMax
+			for _, p in ipairs(sources) do
+				local dx, dy = x - p.x, y - p.y
+				if dx * dx + dy * dy <= reach2 then
+					zMin = math.min(zMin or p.z - levels, p.z - levels)
+					zMax = math.max(zMax or p.z + levels, p.z + levels)
+				end
+			end
+			if zMin then
+				-- A loaded chunk always has its ground cells.
+				if not cell:getGridSquare(x, y, 0) then return nil end
+				for z = zMin, zMax do
+					local square = cell:getGridSquare(x, y, z)
+					if square and not square:hasGridPower()
+						and (outdoors or not square:has(IsoFlagType.exterior)) then
+						local objects = square:getObjects()
+						for i = 0, objects:size() - 1 do
+							local object = objects:get(i)
+							if object:couldBePoweredByGenerator() then
+								local draw = object:getGeneratorPowerConsumption()
+								if draw > 0 then units = units + draw end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return units
+end
+
+-- The draw every game hour, in kW, onto the bill of the house. A panel in a
+-- safehouse reads the whole house (houseUnits), every panel of it the same
+-- number; a house partly unloaded keeps its last reading - the freezers stay
+-- cold with nobody near. A panel with no house (an admin's, free) reads its
+-- own generator's sum without the idle draw, as the generator's window does.
 local function meterPanels()
 	local s = state()
-	local houseKw = {}
+	local cell = getCell()
+	local houses = {}
 	for key, panel in pairs(s.panels) do
 		local x, y, z = DelHeat.unkey(key)
-		local square = x and getCell():getGridSquare(x, y, z)
-		local gen = square and panelGenerator(square)
-		if gen then
-			local units = gen:isActivated() and math.max(0, gen:getTotalPowerUsing() - DelHeat.GENERATOR_IDLE) or 0
-			panel.kw = math.floor(units * DelHeat.kwPerUnit() * 100 + 0.5) / 100
+		if panel.house then
+			local house = houses[panel.house] or { keys = {}, sources = {} }
+			houses[panel.house] = house
+			table.insert(house.keys, key)
+			if x and panel.on then table.insert(house.sources, { x = x, y = y, z = z }) end
+		else
+			local square = x and cell:getGridSquare(x, y, z)
+			local gen = square and panelGenerator(square)
+			if gen then
+				panel.kw = gen:isActivated() and toKw(gen:getTotalPowerUsing() - DelHeat.GENERATOR_IDLE) or 0
+			end
 		end
-		local used = panel.on and tonumber(panel.kw) or 0
-		if used > 0 and panel.house then houseKw[panel.house] = math.max(houseKw[panel.house] or 0, used) end
 	end
-	if not DelEcon.addUsage then return end
-	for house, kw in pairs(houseKw) do
-		local safehouse = DelEcon.findSafehouse(house)
-		if safehouse then DelEcon.addUsage(safehouse, DelHeat.POWER_ACTIVITY, kw) end
+	for houseKey, house in pairs(houses) do
+		local safehouse = DelEcon.findSafehouse(houseKey)
+		local kw
+		if #house.sources == 0 then
+			kw = 0
+		elseif safehouse then
+			local units = houseUnits(safehouse, house.sources)
+			kw = units and toKw(units)
+		end
+		local used = 0
+		for _, key in ipairs(house.keys) do
+			local panel = s.panels[key]
+			if kw then panel.kw = kw end
+			if panel.on then used = math.max(used, tonumber(panel.kw) or 0) end
+		end
+		if used > 0 and safehouse and DelEcon.addUsage then
+			DelEcon.addUsage(safehouse, DelHeat.POWER_ACTIVITY, used)
+		end
 	end
 end
 Events.EveryHours.Add(meterPanels)

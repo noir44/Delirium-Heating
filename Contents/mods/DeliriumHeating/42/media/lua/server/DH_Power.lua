@@ -350,7 +350,7 @@ function DelHeat.turbineLoad(anchor)
 	local key = turbinePole(s, anchor, turbine)
 	local net = key and netOfPole(s, key)
 	if net and net.turbines > 0 then
-		-- Panels of one house read the same appliances: its highest counts.
+		-- Every panel of a house carries the house's whole draw: count it once.
 		local kw, houseKw = 0, {}
 		for _, panelKey in ipairs(net.panelKeys or {}) do
 			local panel = s.panels[panelKey]

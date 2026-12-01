@@ -59,12 +59,14 @@ The objects cannot be picked up or broken with a sledgehammer.
 | 2 cold water pipes | Welding 2 | 1 sheet metal, 1 torch use |
 | Pipe support | Welding 2 | 4 metal bars, 1 torch use |
 | Radiator | Welding 2 | 4 small sheet metal, 2 metal pipes, 2 torch uses |
-| Heat unit | Welding 3 | 2 sheet metal, 4 metal pipes, 6 nuts and bolts, 3 torch uses |
-| Water unit | Welding 3 | 2 sheet metal, 4 metal pipes, 6 nuts and bolts, a rubber hose, 3 torch uses |
+| Heat unit | Welding 3 | 2 sheet metal, 4 metal pipes, 6 screws, 5 nuts and bolts, 3 torch uses |
+| Water unit | Welding 3 | 2 sheet metal, 4 metal pipes, 6 screws, 5 nuts and bolts, a rubber hose, 3 torch uses |
 | Pump station | Welding 4, Electrical 3 | 2 sheet metal, 2 metal pipes, 2 metal bars, engine parts, 4 electric wire, 10 scrap electronics, 10 screws, 4 torch uses |
-| Water intake kit | Welding 5, Electrical 4 | 6 sheet metal, 6 metal pipes, 4 metal bars, 2 engine parts, 2 rubber hoses, 6 electric wire, 15 scrap electronics, 20 screws, 8 torch uses |
-| Pipe mill kit | Welding 4, Electrical 3 | 10 sheet metal, 6 metal pipes, 8 metal bars, 2 engine parts, 6 electric wire, 10 scrap electronics, 20 nuts and bolts, 8 torch uses |
-| Boiler house kit | Welding 7 | 20 sheet metal, 10 metal pipes, 10 metal bars, 60 clay bricks, 20 nuts and bolts, 10 torch uses |
+| Pipe mill kit | Welding 4, Electrical 3 | 10 sheet metal, 6 metal pipes, 8 metal bars, 2 engine parts, 6 electric wire, 10 scrap electronics, 20 screws, 8 nuts and bolts, 8 torch uses |
+
+**Electric wire** (vanilla Electrical tab, Electrical 2, pliers): 1 copper scrap or small copper sheet and 1 use of duct tape give 5 electric wire.
+
+The boiler house, the water intake and the power station parts are built on construction sites (right-click the ground), not crafted.
 
 **Pallets of pipes.** 50 heating pipes or 50 cold water pipes go on an empty pallet with 2 ropes (no skill, no mask); unloading gives back the pipes, the pallet and the ropes. A loaded pallet is put on the ground with *Place item* and picked up like any furniture.
 

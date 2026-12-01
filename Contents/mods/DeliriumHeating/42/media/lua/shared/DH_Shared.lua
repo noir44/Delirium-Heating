@@ -305,7 +305,7 @@ DelHeat.SITE_PARTS = { "boiler", "intake", "steamboiler", "turbine", "petroltank
 DelHeat.SITE_PLANS = {
 	boiler = { time = 1000, mask = true, skills = { { "MetalWelding", 7 } }, xp = { { "MetalWelding", 100 } }, needs = {
 		need("Base.SheetMetal", 20), need("Base.MetalPipe", 10), need("Base.MetalBar", 10), need("Base.ClayBrick", 60),
-		need("Base.NutsBolts", 20), need("Base.BlowTorch", 10, true) } },
+		need("Base.Screws", 20), need("Base.NutsBolts", 8), need("Base.BlowTorch", 10, true) } },
 	intake = { time = 600, mask = true, skills = { { "MetalWelding", 5 }, { "Electricity", 4 } },
 		xp = { { "MetalWelding", 50 }, { "Electricity", 30 } }, needs = {
 		need("Base.SheetMetal", 6), need("Base.MetalPipe", 6), need("Base.MetalBar", 4), need("Base.EngineParts", 2),
@@ -313,20 +313,20 @@ DelHeat.SITE_PLANS = {
 		need("Base.Screws", 20), need("Base.BlowTorch", 8, true) } },
 	steamboiler = { time = 1000, mask = true, skills = { { "MetalWelding", 7 } }, xp = { { "MetalWelding", 100 } }, needs = {
 		need("Base.SheetMetal", 20), need("Base.MetalPipe", 10), need("Base.MetalBar", 10), need("Base.ClayBrick", 60),
-		need("Base.NutsBolts", 20), need("Base.BlowTorch", 10, true) } },
+		need("Base.Screws", 20), need("Base.NutsBolts", 8), need("Base.BlowTorch", 10, true) } },
 	turbine = { time = 1200, mask = true, skills = { { "MetalWelding", 6 }, { "Electricity", 5 } },
 		xp = { { "MetalWelding", 80 }, { "Electricity", 80 } }, needs = {
 		need("Base.SheetMetal", 80), need("Base.MetalPipe", 25), need("Base.MetalBar", 25), need("Base.EngineParts", 40),
-		need("Base.ElectricWire", 50), need("Base.ElectronicsScrap", 50), need("Base.NutsBolts", 120),
+		need("Base.ElectricWire", 50), need("Base.ElectronicsScrap", 50), need("Base.Screws", 120), need("Base.NutsBolts", 10),
 		need("Base.BlowTorch", 50, true), concrete(40) } },
 	petroltank = { time = 800, mask = true, skills = { { "MetalWelding", 4 } }, xp = { { "MetalWelding", 50 } }, needs = {
-		need("Base.SheetMetal", 20), need("Base.MetalPipe", 4), need("Base.NutsBolts", 12), need("Base.BlowTorch", 6, true) } },
+		need("Base.SheetMetal", 20), need("Base.MetalPipe", 4), need("Base.Screws", 12), need("Base.NutsBolts", 6), need("Base.BlowTorch", 6, true) } },
 	gastank = { time = 900, mask = true, skills = { { "MetalWelding", 5 } }, xp = { { "MetalWelding", 60 } }, needs = {
-		need("Base.SheetMetal", 24), need("Base.MetalPipe", 4), need("Base.NutsBolts", 12), need("Base.BlowTorch", 8, true) } },
+		need("Base.SheetMetal", 24), need("Base.MetalPipe", 4), need("Base.Screws", 12), need("Base.NutsBolts", 6), need("Base.BlowTorch", 8, true) } },
 	coalfeeder = { time = 900, mask = true, skills = { { "MetalWelding", 4 }, { "Electricity", 2 } },
 		xp = { { "MetalWelding", 50 }, { "Electricity", 20 } }, needs = {
 		need("Base.SheetMetal", 16), need("Base.MetalPipe", 6), need("Base.MetalBar", 6), need("Base.EngineParts", 1),
-		need("Base.ElectricWire", 4), need("Base.NutsBolts", 12), need("Base.BlowTorch", 6, true) } },
+		need("Base.ElectricWire", 4), need("Base.Screws", 12), need("Base.NutsBolts", 6), need("Base.BlowTorch", 6, true) } },
 }
 -- Ticks of carrying the materials in: a base and a bit per item.
 DelHeat.SITE_START_TIME = 300

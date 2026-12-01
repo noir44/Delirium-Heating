@@ -398,6 +398,7 @@ RECIPES = {
     "MakeHeatUnit": ("Make a Heat Unit", "Собрать тепловой узел", "Зібрати тепловий вузол"),
     "MakeHeatingPump": ("Make a Pump Station", "Собрать насосную станцию", "Зібрати насосну станцію"),
     "MakePipeMill": ("Make a Pipe Mill Kit", "Собрать комплект трубного станка", "Зібрати комплект трубного верстата"),
+    "MakeElectricWire": ("Make Electric Wire", "Сделать провод", "Зробити провід"),
     "MakePowerPole": ("Make a Utility Pole", "Сделать столб ЛЭП", "Зробити стовп ЛЕП"),
     "CreatePalletHeatingPipes": ("Stack Heating Pipes on a Pallet", "Уложить трубы отопления на поддон",
                                  "Укласти труби опалення на піддон"),

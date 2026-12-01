@@ -101,7 +101,8 @@ module DelHeat
 		{
 			item 2 [Base.SheetMetal],
 			item 4 [Base.MetalPipe],
-			item 6 [Base.NutsBolts],
+			item 6 [Base.Screws],
+			item 5 [Base.NutsBolts],
 			item 3 [Base.BlowTorch],
 			item 1 tags[base:weldingmask] mode:keep,
 		}
@@ -123,7 +124,8 @@ module DelHeat
 		{
 			item 2 [Base.SheetMetal],
 			item 4 [Base.MetalPipe],
-			item 6 [Base.NutsBolts],
+			item 6 [Base.Screws],
+			item 5 [Base.NutsBolts],
 			item 1 [Base.RubberHose],
 			item 3 [Base.BlowTorch],
 			item 1 tags[base:weldingmask] mode:keep,
@@ -177,13 +179,35 @@ module DelHeat
 			item 2 [Base.EngineParts],
 			item 6 [Base.ElectricWire],
 			item 10 [Base.ElectronicsScrap],
-			item 20 [Base.NutsBolts],
+			item 20 [Base.Screws],
+			item 8 [Base.NutsBolts],
 			item 8 [Base.BlowTorch],
 			item 1 tags[base:weldingmask] mode:keep,
 		}
 		outputs
 		{
 			item 1 DelHeat.PipeMill,
+		}
+	}
+
+	/* electric wire: copper scrap stripped thin, wrapped in tape */
+	craftRecipe MakeElectricWire
+	{
+		timedAction = DismantleElectrical,
+		time = 150,
+		SkillRequired = Electricity:2,
+		Tags = InHandCraft;Electrical,
+		category = Electrical,
+		xpAward = Electricity:3,
+		inputs
+		{
+			item 1 [Base.CopperScrap;Base.SmallCopperSheet],
+			item 1 [Base.DuctTape],
+			item 1 tags[base:pliers] mode:keep,
+		}
+		outputs
+		{
+			item 5 Base.ElectricWire,
 		}
 	}
 

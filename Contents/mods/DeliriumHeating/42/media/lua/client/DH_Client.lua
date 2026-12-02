@@ -635,14 +635,26 @@ local function fuelVehicles(node)
 	return out
 end
 
-local function pumpVehicle(player, node, square, entry)
+-- The litres of petrol a petrol tank still takes, as the last status says.
+function DelHeat.petrolRoom(node)
 	local perLitre = DelHeat.petrolPerLitre()
+	if perLitre <= 0 then return 0 end
 	local store = status.stores[node.key]
-	local room = DelHeat.storeCapacity() - (tonumber(store and store.fuel) or 0)
-	local litres = perLitre > 0 and math.min(entry.litres, room / perLitre) or entry.litres
-	DelHeat.act(player, { { x = square:getX(), y = square:getY(), z = square:getZ() } }, "pumpVehicle",
-		{ x = node.x, y = node.y, z = node.z, vehicle = entry.vehicle:getId(), part = entry.part:getId() },
-		math.min(1500, 100 + math.floor(litres * 2)), true)
+	return (DelHeat.storeCapacity() - (tonumber(store and store.fuel) or 0)) / perLitre
+end
+
+-- Litre by litre as at a gas pump (DH_PumpAction), stopped any time.
+local function pumpVehicle(player, node, square, entry)
+	local room = DelHeat.petrolRoom(node)
+	local litres = math.min(entry.part:getContainerContentAmount(), room)
+	if litres < 0.1 then
+		local key = room < 0.1 and "IGUI_DelHeat_PumpFull" or "IGUI_DelHeat_PumpEmpty"
+		player:setHaloNote(getText(key), 255, 255, 255, 300)
+		return
+	end
+	if luautils.walkAdj(player, square, true) then
+		ISTimedActionQueue.add(DH_PumpAction:new(player, node, square, entry.vehicle, entry.part, litres))
+	end
 end
 
 local function pumpMenu(menu, player, node, square, list)

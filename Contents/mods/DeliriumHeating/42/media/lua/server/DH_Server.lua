@@ -1706,10 +1706,13 @@ end
 -- A petrol tank filled from a vehicle
 -- ---------------------------------------------------------------------------
 
--- { x, y, z (any cell of a petrol tank), vehicle (id), part (id) }: pumps the
--- petrol of the vehicle's tank (a tanker's storage or its own fuel tank)
--- over until the store is full or the tank empty. Anybody may do it, as
--- anybody may load fuel; the vehicle stands within VEHICLE_REACH.
+-- { x, y, z (any cell of a petrol tank), vehicle (id), part (id), litres,
+-- quiet }: pumps the petrol of the vehicle's tank (a tanker's storage or its
+-- own fuel tank) over - litres of it (the client's DH_PumpAction sends it
+-- litre by litre, as a gas pump fills a car), all with no litres - until
+-- the store is full or the tank empty. quiet: no "pumped" message, the
+-- client shows the sum. Anybody may do it, as anybody may load fuel; the
+-- vehicle stands within VEHICLE_REACH.
 function Commands.pumpVehicle(player, args)
 	local s = state()
 	local x, y, z = coords(args)
@@ -1733,13 +1736,18 @@ function Commands.pumpVehicle(player, args)
 	local room = DelHeat.storeCapacity() - (tonumber(store.fuel) or 0)
 	local inTank = part:getContainerContentAmount()
 	local litres = math.min(inTank, room / perLitre)
+	local asked = tonumber(args.litres)
+	if asked then litres = math.min(litres, math.max(0, asked)) end
 	if room <= 0.01 then return notify(player, "IGUI_DelHeat_PumpFull") end
-	if litres < 0.1 then return notify(player, "IGUI_DelHeat_PumpEmpty") end
+	if inTank < 0.05 then return notify(player, "IGUI_DelHeat_PumpEmpty") end
+	if litres < 0.01 then return end
 	part:setContainerContentAmount(inTank - litres)
 	vehicle:transmitPartModData(part)
 	store.fuel = (tonumber(store.fuel) or 0) + litres * perLitre
 	pushStatus(s)
-	notify(player, "IGUI_DelHeat_PumpDone", tostring(round1(litres)), tostring(round1(store.fuel)))
+	if not args.quiet then
+		notify(player, "IGUI_DelHeat_PumpDone", tostring(round1(litres)), tostring(round1(store.fuel)))
+	end
 	log(string.format("Pumped: %s %.1f l from vehicle %s (%s) into the store at %s, now %.1f", player:getUsername(),
 		litres, tostring(args.vehicle), tostring(args.part), anchor, store.fuel))
 end

@@ -44,6 +44,7 @@
 	"IGUI_DelHeat_PumpEmpty": "Бак машини порожній",
 	"IGUI_DelHeat_PumpFull": "Бак бензину повний",
 	"IGUI_DelHeat_PumpDone": "Перекачано: %1 л, у баку тепер %2",
+	"IGUI_DelHeat_Pumped": "Перекачано: %1 л",
 	"IGUI_DelHeat_StoreFuel": "Паливо: %1 з %2",
 	"IGUI_DelHeat_StoreBoilers": "Котлів електростанції поруч: %1",
 	"IGUI_DelHeat_StoreHint": "Ставиться впритул до котла електростанції й підсипає в топку, коли та порожніє",

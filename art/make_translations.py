@@ -67,6 +67,7 @@ IG = {
     "PumpFull": ("The petrol tank is full", "Бак бензина полон", "Бак бензину повний"),
     "PumpDone": ("Pumped over: %1 l, the tank now holds %2", "Перекачано: %1 л, в баке теперь %2",
                  "Перекачано: %1 л, у баку тепер %2"),
+    "Pumped": ("Pumped over: %1 l", "Перекачано: %1 л", "Перекачано: %1 л"),
     "StoreFuel": ("Fuel: %1 of %2", "Топливо: %1 из %2", "Паливо: %1 з %2"),
     "StoreBoilers": ("Power station boilers it feeds: %1", "Котлов электростанции рядом: %1",
                      "Котлів електростанції поруч: %1"),

@@ -39,6 +39,8 @@ local FACINGS = {
 	gastank = { "E", "S", "E", "S" },
 	coalfeeder = { "E", "S", "E", "S" },
 	mill = { "E", "S", "E", "S" },
+	-- A utility pole: the line it carries (DelHeat.POLE_DIRS).
+	pole = { "x", "y", "se", "ne" },
 }
 -- How often the rights and the picture of a run are worked out again, in
 -- calls (a few a frame).
@@ -135,6 +137,7 @@ function DH_Cursor:spriteAt(facing, dx, dy)
 	if kind == "mill" then return DelHeat.millSprite(facing, dx, dy) end
 	if kind == "panel" then return DelHeat.panelSprite(facing) end
 	if kind == "support" then return DelHeat.supportSprite() end
+	if kind == "pole" then return DelHeat.POLE_TILESET .. tostring(DelHeat.POLE_DIRS[facing].base) end
 	return DelHeat.pipeSprite(0, self.medium)
 end
 
@@ -148,6 +151,10 @@ end
 function DH_Cursor:rotateKey(key)
 	if not self.pipes then
 		ISBuildingObject.rotateKey(self, key)
+		-- A pole: the key steps through the four lines, each named.
+		if self.kind == "pole" and getCore():isKey(KeybindId.ROTATE_BUILDING, key) then
+			self.character:setHaloNote(getText("IGUI_DelHeat_PoleDir_" .. self:facing()), 255, 255, 255, 200)
+		end
 		return
 	end
 	if not getCore():isKey(KeybindId.ROTATE_BUILDING, key) then return end
@@ -162,6 +169,8 @@ function DH_Cursor:rotateMouse(x, y)
 		self.endX, self.endY = x, y
 		return
 	end
+	-- Dragging picks one of the four sides; a pole has its own four, by R only.
+	if self.kind == "pole" then return end
 	ISBuildingObject.rotateMouse(self, x, y)
 end
 
@@ -178,7 +187,9 @@ function DH_Cursor:rights()
 		self.rightsAge = 0
 		self.admin = DelHeat.isAdmin(self.character)
 		-- A site takes no item, only the rights and the tool.
-		if self.site then
+		if self.kind == "pole" then
+			self.rightsWhy = DelHeat.whyNotPolePlace(self.character)
+		elseif self.site then
 			self.rightsWhy = DelHeat.whyNotDismantle(self.character, self.kind)
 		else
 			self.rightsWhy = DelHeat.whyNotBuild(self.character, self.kind)
@@ -232,6 +243,17 @@ function DH_Cursor:why(square)
 		if self.kind ~= "unpipe" and #cells == 1 then
 			if cells[1].taken then return getText("IGUI_DelHeat_Occupied") end
 			if cells[1].bad then return getText("IGUI_DelHeat_NoFloor") end
+		end
+		return nil
+	end
+	-- A pole stands on the ground, on a free cell with no pole yet.
+	if self.kind == "pole" then
+		if z ~= 0 then return getText("IGUI_DelHeat_PoleGround") end
+		key = cellWhy(square, true, 0, 0)
+		if key then return getText(key) end
+		local objects = square:getObjects()
+		for i = 0, objects:size() - 1 do
+			if DelHeat.polePartLevel(objects:get(i)) then return getText("IGUI_DelHeat_Occupied") end
 		end
 		return nil
 	end
@@ -291,6 +313,19 @@ function DH_Cursor:render(x, y, z, square)
 		return
 	end
 	local facing = self:facing()
+	-- A pole: its three parts, a level each, as placePole() puts them.
+	if self.kind == "pole" then
+		local d = DelHeat.POLE_DIRS[facing]
+		for level, index in ipairs({ d.base, d.mid, d.arm }) do
+			local sprite = ghost(DelHeat.POLE_TILESET .. tostring(index))
+			if ok then
+				sprite:RenderGhostTile(x, y, z + level - 1)
+			else
+				sprite:RenderGhostTileRed(x, y, z + level - 1)
+			end
+		end
+		return
+	end
 	local ax, ay, size = DelHeat.anchorOf(self.kind, facing, x, y)
 	-- A support is a thin lattice: its ghost alone hardly shows which cell
 	-- it stands on, so the cell is marked on the floor under it.
@@ -338,7 +373,9 @@ function DH_Cursor:create(x, y, z, north, sprite)
 		end
 		return
 	end
-	if self.site then
+	if self.kind == "pole" then
+		DelHeat.act(player, { here }, "polePlace", { x = x, y = y, dir = self:facing() }, DelHeat.POLE_BUILD_TIME, true)
+	elseif self.site then
 		DelHeat.act(player, { here }, "place", { x = x, y = y, z = z, kind = self.kind, facing = self:facing(), site = true },
 			DelHeat.SITE_START_TIME)
 	else
@@ -348,7 +385,8 @@ function DH_Cursor:create(x, y, z, north, sprite)
 	if not self.keep then getCell():setDrag(nil, self.player) end
 end
 
--- kind: a part of DelHeat.PARTS, or "unpipe" to take pipes off. site: lay
+-- kind: a part of DelHeat.PARTS, "pole" for a utility pole of our own, or
+-- "unpipe" to take pipes off. site: lay
 -- out a construction site of the part (DelHeat.SITE_PLANS); the ghost shows
 -- the finished part.
 -- hall: the power company a house panel is put up for.
@@ -374,7 +412,7 @@ function DH_Cursor:new(character, kind, site, hall)
 	o.noNeedHammer = true
 	o.skipBuildAction = true
 	-- A pump along an east-west pipe; the rest to the north / front to the south.
-	o.nSprite = kind == "pump" and 1 or 2
+	o.nSprite = (kind == "pump" or kind == "pole") and 1 or 2
 	o.sprite = o:getSprite()
 	o.northSprite = o.sprite
 	return o
@@ -389,6 +427,8 @@ function DH_Cursor.start(player, kind, site, hall)
 		hint = "IGUI_DelHeat_CursorHintPipe"
 	elseif kind == "unpipe" then
 		hint = "IGUI_DelHeat_CursorHintUnpipe"
+	elseif kind == "pole" then
+		hint = "IGUI_DelHeat_CursorHintPole"
 	elseif kind == "intake" or kind == "support" then
 		hint = "IGUI_DelHeat_CursorHintPlain"
 	end

@@ -203,6 +203,8 @@
 	"IGUI_DelHeat_CursorHint": "ЛКМ — поставити, R або протягнути — повернути, ПКМ — скасувати",
 	"IGUI_DelHeat_CursorHintPlain": "ЛКМ — поставити, ПКМ — скасувати",
 	"IGUI_DelHeat_CursorHintPipe": "ЛКМ — одна труба, затиснути й протягнути — траса, R — поверхом вище, ПКМ — скасувати",
+	"IGUI_DelHeat_CursorHintPole": "ЛКМ — поставити, R — напрямок лінії, ПКМ — скасувати",
+	"IGUI_DelHeat_PoleGround": "Стовп ставиться лише на землю",
 	"IGUI_DelHeat_CursorHintUnpipe": "Затиснути й протягнути по трубах — прибрати їх, R — поверхом вище, ПКМ — скасувати",
 	"IGUI_DelHeat_CursorLevelUp": "Труби поверхом вище, над клітинками під курсором",
 	"IGUI_DelHeat_CursorLevelOwn": "Труби на своєму поверсі",

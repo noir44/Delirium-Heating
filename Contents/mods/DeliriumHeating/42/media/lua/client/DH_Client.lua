@@ -582,21 +582,25 @@ local function poleMenu(menu, player, x, y)
 	end
 end
 
--- "Put up a utility pole" on the ground: four directions of the line.
-local function polePlace(player, x, y, dir)
-	DelHeat.act(player, { { x = x, y = y, z = 0 } }, "polePlace", { x = x, y = y, dir = dir }, DelHeat.POLE_BUILD_TIME, true)
+-- nil when this player may put up a pole of his own, otherwise a
+-- translation key (the server asks the same in polePlace).
+function DelHeat.whyNotPolePlace(player)
+	local why = whyNotConnect(player)
+	if why or DelHeat.isAdmin(player) then return why end
+	if DelHeat.countOf(player, DelHeat.POWER_TOOL) < 1 then return "IGUI_DelHeat_NeedHammer" end
+	if DelHeat.countOf(player, DelHeat.POLE_ITEM) < 1 then return "IGUI_DelHeat_NeedItem" end
+	return nil
 end
 
-local function polePlaceMenu(menu, player, square)
-	local admin = DelHeat.isAdmin(player)
-	local sub = subMenu(menu, getText("IGUI_DelHeat_PolePlace"))
-	local why = whyNotConnect(player)
-	if not why and not admin and DelHeat.countOf(player, DelHeat.POWER_TOOL) < 1 then why = "IGUI_DelHeat_NeedHammer" end
-	for _, dir in ipairs(DelHeat.POLE_DIR_ORDER) do
-		local option = sub:addOption(getText("IGUI_DelHeat_PoleDir_" .. dir), player, polePlace,
-			square:getX(), square:getY(), dir)
-		if why then disable(option, why) end
-	end
+local function poleCursor(player)
+	DH_Cursor.start(player, "pole")
+end
+
+-- "Put up a utility pole": the cursor shows the pole, R turns its line.
+local function polePlaceMenu(menu, player)
+	local option = menu:addOption(getText("IGUI_DelHeat_PolePlace"), player, poleCursor)
+	local why = DelHeat.whyNotPolePlace(player)
+	if why then disable(option, why) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -704,8 +708,8 @@ local function onFill(playerNum, context, worldobjects, test)
 	local px, py = poleClicked(worldobjects)
 	if px then
 		poleMenu(context, player, px, py)
-	elseif square:getZ() == 0 and DelHeat.countOf(player, DelHeat.POLE_ITEM) > 0 then
-		polePlaceMenu(context, player, square)
+	elseif DelHeat.countOf(player, DelHeat.POLE_ITEM) > 0 then
+		polePlaceMenu(context, player)
 	end
 
 	if not admin and DelHeat.playersBuild() then
@@ -741,7 +745,7 @@ local function onFill(playerNum, context, worldobjects, test)
 		placeMenu(menu, player, names)
 		if #sites > 0 then siteMenu(menu, player, sites) end
 		if section == "power" then
-			if square:getZ() == 0 and not px then polePlaceMenu(menu, player, square) end
+			polePlaceMenu(menu, player)
 			if DH_PowerView then
 				menu:addOption(getText(DH_PowerView.isOn() and "IGUI_DelHeat_PowerViewHide" or "IGUI_DelHeat_PowerViewShow"),
 					player, DH_PowerView.toggle)
@@ -762,6 +766,10 @@ local function onFillInventory(playerNum, context, items)
 	local container = item:getContainer()
 	if not container or not container:isInCharacterInventory(player) then return end
 	local fullType = item:getFullType()
+	if fullType == DelHeat.POLE_ITEM then
+		polePlaceMenu(context, player)
+		return
+	end
 	for _, name in ipairs(DelHeat.PARTS) do
 		if DelHeat.ITEM[name] == fullType then
 			placeOption(context, player, name, getText("IGUI_DelHeat_PlaceItem"))

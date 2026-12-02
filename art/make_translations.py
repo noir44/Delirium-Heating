@@ -527,13 +527,21 @@ TOOLTIPS = {
         "2x3 клітинки: палить паливо й гріє воду на цілий район. Труби стикуються лише з двома виходами біля бака: до сіро-блакитного — труба холодної води, від іншого — труба опалення."),
 }
 
+# The sandbox pages (page = in sandbox-options.txt): the title of each.
+SANDBOX_PAGES = {
+    "DelHeatHeat": ("Delirium Utilities: Heating", "Delirium Utilities: отопление", "Delirium Utilities: опалення"),
+    "DelHeatWater": ("Delirium Utilities: Water Supply", "Delirium Utilities: водоснабжение",
+                     "Delirium Utilities: водопостачання"),
+    "DelHeatPower": ("Delirium Utilities: Electricity", "Delirium Utilities: электричество",
+                     "Delirium Utilities: електрика"),
+}
+
 SANDBOX = {
-    "": ("Delirium Heating", "Delirium Heating", "Delirium Heating"),
-    "PlayersBuild": ("Players build the heating", "Игроки строят отопление", "Гравці будують опалення"),
+    "PlayersBuild": ("Players build the utilities", "Игроки строят коммунальные сети", "Гравці будують комунальні мережі"),
     "PlayersBuild_tooltip": (
-        "With the crafted parts and a pipe wrench; the parts come back when a thing is taken apart. Radiators: any player. Everything else: the head and staff of an organization with the Heat supply activity (Delirium Economy, ticked by an admin). Off: only admins build.",
-        "Из скрафченных деталей и с разводным ключом; при разборке деталь возвращается. Радиаторы — любой игрок. Всё остальное — голова и сотрудники организации с видом деятельности «Теплоснабжение» (Delirium Economy, галочку ставит админ). Выключено — строят только админы.",
-        "Зі скрафчених деталей і з розвідним ключем; при розбиранні деталь повертається. Радіатори — будь-який гравець. Усе інше — голова і працівники організації з видом діяльності «Теплопостачання» (Delirium Economy, галочку ставить адмін). Вимкнено — будують лише адміни."),
+        "With the crafted parts and a pipe wrench; the parts come back when a thing is taken apart. For heating, water supply and electricity alike. Radiators and the pipe mill: any player. Everything else: the head and staff of an organization with the Heat supply activity, the power station and house panels with Power supply (Delirium Economy, ticked by an admin). Off: only admins build.",
+        "Из скрафченных деталей и с разводным ключом; при разборке деталь возвращается. Для отопления, водоснабжения и электричества сразу. Радиаторы и трубный станок — любой игрок. Всё остальное — голова и сотрудники организации с видом деятельности «Теплоснабжение», электростанцию и щитки — с «Энергоснабжением» (Delirium Economy, галочку ставит админ). Выключено — строят только админы.",
+        "Зі скрафчених деталей і з розвідним ключем; при розбиранні деталь повертається. Для опалення, водопостачання та електрики разом. Радіатори і трубний верстат — будь-який гравець. Усе інше — голова і працівники організації з видом діяльності «Теплопостачання», електростанцію і щитки — з «Енергопостачанням» (Delirium Economy, галочку ставить адмін). Вимкнено — будують лише адміни."),
     "FuelCapacity": ("Furnace capacity, fuel units", "Вместимость топки, единиц топлива",
                      "Місткість топки, одиниць палива"),
     "FuelCapacity_tooltip": (
@@ -688,7 +696,8 @@ for i, lang in enumerate(("EN", "RU", "UA")):
     ig.update({k: v[i] for k, v in IG_PLAIN.items()})
     files = {
         "IG_UI.json": ig,
-        "Sandbox.json": {"Sandbox_DelHeat" + ("_" + k if k else ""): v[i] for k, v in SANDBOX.items()},
+        "Sandbox.json": dict({"Sandbox_" + k: v[i] for k, v in SANDBOX_PAGES.items()},
+                             **{"Sandbox_DelHeat_" + k: v[i] for k, v in SANDBOX.items()}),
         "ItemName.json": {k: v[i] for k, v in ITEMS.items()},
         "Recipes.json": {k: v[i] for k, v in RECIPES.items()},
         "Tooltip.json": {k: v[i] for k, v in TOOLTIPS.items()},

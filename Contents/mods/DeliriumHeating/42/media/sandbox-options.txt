@@ -5,7 +5,7 @@ option DelHeat.PlayersBuild
 	type = boolean,
 	default = true,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_PlayersBuild,
 }
 
@@ -16,7 +16,7 @@ option DelHeat.FuelCapacity
 	max = 100000,
 	default = 500,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_FuelCapacity,
 }
 
@@ -27,7 +27,7 @@ option DelHeat.BurnPerHour
 	max = 1000.0,
 	default = 1.0,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_BurnPerHour,
 }
 
@@ -38,7 +38,7 @@ option DelHeat.BurnPerRadiator
 	max = 100.0,
 	default = 0.05,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_BurnPerRadiator,
 }
 
@@ -49,7 +49,7 @@ option DelHeat.HeatUpPerMinute
 	max = 100.0,
 	default = 1.0,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_HeatUpPerMinute,
 }
 
@@ -60,8 +60,28 @@ option DelHeat.CoolDownPerMinute
 	max = 100.0,
 	default = 0.25,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_CoolDownPerMinute,
+}
+
+option DelHeat.FuelTable
+{
+	type = string,
+	default = Base.Log:6; Base.Firewood:2; Base.Plank:2; Base.LargeBranch:1.5; Base.TreeBranch2:1; Base.UnusableWood:1; Base.Charcoal:3; Base.CharcoalCrafted:3; Base.Coke:4; Base.PropaneTank:80,
+
+	page = DelHeatHeat,
+	translation = DelHeat_FuelTable,
+}
+
+option DelHeat.PetrolPerLitre
+{
+	type = double,
+	min = 0.0,
+	max = 1000.0,
+	default = 2.0,
+
+	page = DelHeatHeat,
+	translation = DelHeat_PetrolPerLitre,
 }
 
 option DelHeat.WaterCapacity
@@ -71,7 +91,7 @@ option DelHeat.WaterCapacity
 	max = 1000000,
 	default = 1000,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_WaterCapacity,
 }
 
@@ -82,7 +102,7 @@ option DelHeat.WaterPerHour
 	max = 10000.0,
 	default = 10.0,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_WaterPerHour,
 }
 
@@ -93,30 +113,8 @@ option DelHeat.WaterPerRadiator
 	max = 1000.0,
 	default = 0.5,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_WaterPerRadiator,
-}
-
-option DelHeat.IntakeRate
-{
-	type = double,
-	min = 0.0,
-	max = 100000.0,
-	default = 200.0,
-
-	page = DelHeat,
-	translation = DelHeat_IntakeRate,
-}
-
-option DelHeat.IntakeReach
-{
-	type = integer,
-	min = 1,
-	max = 10000,
-	default = 60,
-
-	page = DelHeat,
-	translation = DelHeat_IntakeReach,
 }
 
 option DelHeat.BoilerReach
@@ -126,28 +124,8 @@ option DelHeat.BoilerReach
 	max = 10000,
 	default = 40,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_BoilerReach,
-}
-
-option DelHeat.PumpReach
-{
-	type = integer,
-	min = 1,
-	max = 10000,
-	default = 80,
-
-	page = DelHeat,
-	translation = DelHeat_PumpReach,
-}
-
-option DelHeat.PumpNeedsPower
-{
-	type = boolean,
-	default = true,
-
-	page = DelHeat,
-	translation = DelHeat_PumpNeedsPower,
 }
 
 option DelHeat.InletRadius
@@ -157,39 +135,8 @@ option DelHeat.InletRadius
 	max = 100,
 	default = 10,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_InletRadius,
-}
-
-option DelHeat.TapClean
-{
-	type = boolean,
-	default = true,
-
-	page = DelHeat,
-	translation = DelHeat_TapClean,
-}
-
-option DelHeat.TapRadius
-{
-	type = integer,
-	min = 1,
-	max = 100,
-	default = 10,
-
-	page = DelHeat,
-	translation = DelHeat_TapRadius,
-}
-
-option DelHeat.TapCapacity
-{
-	type = integer,
-	min = 1,
-	max = 100000,
-	default = 200,
-
-	page = DelHeat,
-	translation = DelHeat_TapCapacity,
 }
 
 option DelHeat.RadiatorTemp
@@ -199,7 +146,7 @@ option DelHeat.RadiatorTemp
 	max = 100,
 	default = 35,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_RadiatorTemp,
 }
 
@@ -210,28 +157,81 @@ option DelHeat.RadiatorRadius
 	max = 30,
 	default = 6,
 
-	page = DelHeat,
+	page = DelHeatHeat,
 	translation = DelHeat_RadiatorRadius,
 }
 
-option DelHeat.PetrolPerLitre
+option DelHeat.IntakeRate
 {
 	type = double,
 	min = 0.0,
-	max = 1000.0,
-	default = 2.0,
+	max = 100000.0,
+	default = 200.0,
 
-	page = DelHeat,
-	translation = DelHeat_PetrolPerLitre,
+	page = DelHeatWater,
+	translation = DelHeat_IntakeRate,
 }
 
-option DelHeat.FuelTable
+option DelHeat.IntakeReach
 {
-	type = string,
-	default = Base.Log:6; Base.Firewood:2; Base.Plank:2; Base.LargeBranch:1.5; Base.TreeBranch2:1; Base.UnusableWood:1; Base.Charcoal:3; Base.CharcoalCrafted:3; Base.Coke:4; Base.PropaneTank:80,
+	type = integer,
+	min = 1,
+	max = 10000,
+	default = 60,
 
-	page = DelHeat,
-	translation = DelHeat_FuelTable,
+	page = DelHeatWater,
+	translation = DelHeat_IntakeReach,
+}
+
+option DelHeat.PumpReach
+{
+	type = integer,
+	min = 1,
+	max = 10000,
+	default = 80,
+
+	page = DelHeatWater,
+	translation = DelHeat_PumpReach,
+}
+
+option DelHeat.PumpNeedsPower
+{
+	type = boolean,
+	default = true,
+
+	page = DelHeatWater,
+	translation = DelHeat_PumpNeedsPower,
+}
+
+option DelHeat.TapClean
+{
+	type = boolean,
+	default = true,
+
+	page = DelHeatWater,
+	translation = DelHeat_TapClean,
+}
+
+option DelHeat.TapRadius
+{
+	type = integer,
+	min = 1,
+	max = 100,
+	default = 10,
+
+	page = DelHeatWater,
+	translation = DelHeat_TapRadius,
+}
+
+option DelHeat.TapCapacity
+{
+	type = integer,
+	min = 1,
+	max = 100000,
+	default = 200,
+
+	page = DelHeatWater,
+	translation = DelHeat_TapCapacity,
 }
 
 option DelHeat.StationLoad
@@ -241,7 +241,7 @@ option DelHeat.StationLoad
 	max = 1000.0,
 	default = 20.0,
 
-	page = DelHeat,
+	page = DelHeatPower,
 	translation = DelHeat_StationLoad,
 }
 
@@ -252,7 +252,7 @@ option DelHeat.PanelLoad
 	max = 1000.0,
 	default = 4.0,
 
-	page = DelHeat,
+	page = DelHeatPower,
 	translation = DelHeat_PanelLoad,
 }
 
@@ -263,7 +263,7 @@ option DelHeat.PanelLoadPerKw
 	max = 1000.0,
 	default = 2.0,
 
-	page = DelHeat,
+	page = DelHeatPower,
 	translation = DelHeat_PanelLoadPerKw,
 }
 
@@ -274,7 +274,7 @@ option DelHeat.KwPerUnit
 	max = 1000.0,
 	default = 10.0,
 
-	page = DelHeat,
+	page = DelHeatPower,
 	translation = DelHeat_KwPerUnit,
 }
 
@@ -285,6 +285,6 @@ option DelHeat.StoreCapacity
 	max = 100000.0,
 	default = 2000.0,
 
-	page = DelHeat,
+	page = DelHeatPower,
 	translation = DelHeat_StoreCapacity,
 }

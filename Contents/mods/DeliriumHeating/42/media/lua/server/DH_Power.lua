@@ -534,20 +534,26 @@ end
 -- along y two columns (96 on the poles' column, 97 east of it), the
 -- diagonals a band of three (120, 121, 122) or four (114, 113, 112, 115)
 -- squares per row. nil when the poles are not on one of the eight lines.
-local function wireCells(ax, ay, bx, by)
+-- The map's rows run on past a pole: laid from row to row of the poles, the
+-- wire stuck out 1-2 cells past the northern / western one (user's
+-- screenshot, 2026-12-02; measured on the vanilla sprites: 116 px past it,
+-- 25 past the other). That first row is left out; full: with it, as wires
+-- strung before were laid - to take those down whole.
+local function wireCells(ax, ay, bx, by, full)
 	local dir = DelHeat.wireDir(ax, ay, bx, by)
 	if not dir then return nil end
+	local first = full and 0 or 1
 	local cells = {}
 	local function add(x, y, index)
 		table.insert(cells, { x = x, y = y, sprite = DelHeat.POLE_TILESET .. tostring(index) })
 	end
 	if dir == "x" then
-		for x = math.min(ax, bx), math.max(ax, bx) do
+		for x = math.min(ax, bx) + first, math.max(ax, bx) do
 			add(x, ay, 109)
 			add(x, ay + 1, 108)
 		end
 	elseif dir == "y" then
-		for y = math.min(ay, by), math.max(ay, by) do
+		for y = math.min(ay, by) + first, math.max(ay, by) do
 			add(ax, y, 96)
 			add(ax + 1, y, 97)
 		end
@@ -555,7 +561,7 @@ local function wireCells(ax, ay, bx, by)
 		-- From the northern pole down to the south-east.
 		local px, py = ax, ay
 		if by < ay then px, py = bx, by end
-		for y = math.min(ay, by), math.max(ay, by) do
+		for y = math.min(ay, by) + first, math.max(ay, by) do
 			local x0 = px + (y - py)
 			add(x0 - 1, y, 120)
 			add(x0, y, 121)
@@ -565,7 +571,7 @@ local function wireCells(ax, ay, bx, by)
 		-- ne: from the southern pole up to the north-east.
 		local px, py = ax, ay
 		if by > ay then px, py = bx, by end
-		for y = math.min(ay, by), math.max(ay, by) do
+		for y = math.min(ay, by) + first, math.max(ay, by) do
 			local k = py - y
 			add(px - 1 + k, y, 114)
 			add(px + k, y, 113)
@@ -597,7 +603,7 @@ local function removeWire(s, key)
 	local a, b = wireEnds(key)
 	local ax, ay = unpoleKey(a)
 	local bx, by = unpoleKey(b)
-	local cells = ax and bx and wireCells(ax, ay, bx, by)
+	local cells = ax and bx and wireCells(ax, ay, bx, by, true)
 	for _, cell in ipairs(cells or {}) do
 		removeMarked(getCell():getGridSquare(cell.x, cell.y, DelHeat.POLE_LAMP_Z), "DelHeatWire", key)
 	end

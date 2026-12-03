@@ -170,6 +170,45 @@ local function onServerCommand(module, command, args)
 end
 Events.OnServerCommand.Add(onServerCommand)
 
+-- Squares in the air that the server made for our things (a wire's level 2,
+-- a pipe a level up) came out as a black band until the chunk was loaded
+-- again (user's screenshots, 2026-12-02): the chunk's lighting and its
+-- cached picture of the level knew nothing of them. When such an object
+-- arrives (AddItemToMapPacket fires OnObjectAdded on the client), the chunk
+-- is asked for both again, once a tick.
+local REDO = 32 + 512 + 1024   -- FBORenderChunk DIRTY_LIGHTING | DIRTY_CREATE | DIRTY_REDRAW
+local redo = {}
+local redoAny = false
+
+local function ours(name)
+	return name ~= nil and (string.sub(name, 1, #DelHeat.POLE_TILESET) == DelHeat.POLE_TILESET
+		or string.sub(name, 1, #DelHeat.TILESET) == DelHeat.TILESET)
+end
+
+local function onObjectAdded(object)
+	local square = object and object.getSquare and object:getSquare()
+	if not square or square:getZ() < 1 then return end
+	local sprite = object:getSprite()
+	if not ours(sprite and sprite:getName()) then return end
+	local chunk = square:getChunk()
+	if chunk then
+		redo[chunk] = true
+		redoAny = true
+	end
+end
+
+local function redoChunks()
+	if not redoAny then return end
+	for chunk, _ in pairs(redo) do
+		chunk:checkLightingLater_AllPlayers_AllLevels()
+		chunk:invalidateRenderChunkLevels(REDO)
+	end
+	redo = {}
+	redoAny = false
+end
+Events.OnObjectAdded.Add(onObjectAdded)
+Events.OnTick.Add(redoChunks)
+
 -- ---------------------------------------------------------------------------
 -- Tooltips of the context menu: the short state of a thing.
 -- ---------------------------------------------------------------------------

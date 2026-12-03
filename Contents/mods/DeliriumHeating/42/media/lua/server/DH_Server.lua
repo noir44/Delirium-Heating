@@ -178,6 +178,57 @@ local function tellHouse(house, key, arg1)
 	end
 end
 
+-- The safehouse a panel at (x, y, z) meters: the one its cell is in, else the
+-- nearest whose edge is at most PANEL_HOUSE_GAP cells away - a panel hangs
+-- outdoors on the wall, and a claim often ends at that wall.
+local PANEL_HOUSE_GAP = 2
+local function panelHouseAt(x, y, z)
+	local square = getCell():getGridSquare(x, y, z)
+	local inside = square and SafeHouse.getSafeHouse(square)
+	if inside then return inside end
+	local best, bestGap
+	local list = SafeHouse.getSafehouseList()
+	for i = 0, list:size() - 1 do
+		local safehouse = list:get(i)
+		local x0, y0 = safehouse:getX(), safehouse:getY()
+		local x1, y1 = x0 + safehouse:getW() - 1, y0 + safehouse:getH() - 1
+		local gap = math.max(x0 - x, 0, x - x1, y0 - y, y - y1)
+		if gap <= PANEL_HOUSE_GAP and (not bestGap or gap < bestGap) then
+			best, bestGap = safehouse, gap
+		end
+	end
+	return best
+end
+
+-- A panel follows its house: put up before the house was claimed, it finds
+-- the house now; the power company is the one the house is bound to in
+-- Economy (the head may rebind it), and a house bound to nobody yet gets
+-- the panel's company. True when something changed.
+local function relinkPanel(key, panel)
+	local touched = false
+	local safehouse = panel.house and DelEcon.findSafehouse(panel.house)
+	if not safehouse then
+		local x, y, z = DelHeat.unkey(key)
+		safehouse = x and panelHouseAt(x, y, z)
+		local houseKey = safehouse and DelEcon.houseKey(safehouse)
+		if houseKey ~= panel.house then
+			panel.house = houseKey
+			touched = true
+		end
+	end
+	if not safehouse or not DelEcon.entryService then return touched end
+	local bound = DelEcon.entryService(DelEcon.houseEntry(DelEcon.getState(), safehouse), DelHeat.POWER_ACTIVITY)
+	if bound then
+		if bound ~= panel.hall then
+			panel.hall = bound
+			touched = true
+		end
+	elseif panel.hall and DelEcon.bindService then
+		DelEcon.bindService(safehouse, DelHeat.POWER_ACTIVITY, panel.hall, panel.by)
+	end
+	return touched
+end
+
 local function builderOf(player, name)
 	if DelHeat.isAdmin(player) then return "admin" end
 	if not DelHeat.playersBuild() then
@@ -792,15 +843,24 @@ function Commands.place(player, args)
 	-- the safehouse it meters; a player puts one up only in a safehouse.
 	local panelHallId, panelHouse
 	if name == "panel" and not site then
-		local why
-		panelHallId, why = DelHeat.panelHall(player, args.hall)
-		if why then return notify(player, why) end
-		panelHouse = SafeHouse.getSafeHouse(getCell():getGridSquare(x, y, z))
+		panelHouse = panelHouseAt(x, y, z)
 		if not panelHouse and who == "player" then return notify(player, "IGUI_DelHeat_PanelNoHouse") end
-		-- One company per house: another one's panels have to come down first.
-		local other = panelHouse and panelHallId and DelEcon.entryService
+		-- Next to a house, not in it: only for a house of one's own.
+		if panelHouse and who == "player" and not DelEcon.isMember(panelHouse, player:getUsername()) then
+			return notify(player, "IGUI_DelHeat_Safehouse")
+		end
+		local other = panelHouse and DelEcon.entryService
 			and DelEcon.entryService(DelEcon.houseEntry(DelEcon.getState(), panelHouse), DelHeat.POWER_ACTIVITY)
-		if other and other ~= panelHallId and housePanels(s, DelEcon.houseKey(panelHouse), other) > 0 then
+		if other and who == "admin" and args.hall == nil then
+			-- The admin picked none: the company the house is bound to.
+			panelHallId = other
+		else
+			local why
+			panelHallId, why = DelHeat.panelHall(player, args.hall)
+			if why then return notify(player, why) end
+		end
+		-- One company per house: another one's panels have to come down first.
+		if other and panelHallId and other ~= panelHallId and housePanels(s, DelEcon.houseKey(panelHouse), other) > 0 then
 			return notify(player, "IGUI_DelHeat_PanelOtherHall", hallTitle(other))
 		end
 	end
@@ -1188,18 +1248,22 @@ end
 -- number; a house partly unloaded keeps its last reading - the freezers stay
 -- cold with nobody near. A panel with no house (an admin's, free) reads its
 -- own generator's sum without the idle draw, as the generator's window does.
-local function meterPanels()
-	local s = state()
+-- Reads the panels now: their kw, by house ({ [house] = { keys, safehouse } }
+-- of those in a house). `only` limits it to the house of one panel key.
+local function readPanels(s, only)
 	local cell = getCell()
 	local houses = {}
+	local onlyHouse = only and s.panels[only] and s.panels[only].house
 	for key, panel in pairs(s.panels) do
 		local x, y, z = DelHeat.unkey(key)
 		if panel.house then
-			local house = houses[panel.house] or { keys = {}, sources = {} }
-			houses[panel.house] = house
-			table.insert(house.keys, key)
-			if x and panel.on then table.insert(house.sources, { x = x, y = y, z = z }) end
-		else
+			if not only or panel.house == onlyHouse then
+				local house = houses[panel.house] or { keys = {}, sources = {} }
+				houses[panel.house] = house
+				table.insert(house.keys, key)
+				if x and panel.on then table.insert(house.sources, { x = x, y = y, z = z }) end
+			end
+		elseif not only or key == only then
 			local square = x and cell:getGridSquare(x, y, z)
 			local gen = square and panelGenerator(square)
 			if gen then
@@ -1208,22 +1272,49 @@ local function meterPanels()
 		end
 	end
 	for houseKey, house in pairs(houses) do
-		local safehouse = DelEcon.findSafehouse(houseKey)
+		house.safehouse = DelEcon.findSafehouse(houseKey)
 		local kw
 		if #house.sources == 0 then
 			kw = 0
-		elseif safehouse then
-			local units = houseUnits(safehouse, house.sources)
+		elseif house.safehouse then
+			local units = houseUnits(house.safehouse, house.sources)
 			kw = units and toKw(units)
 		end
+		if kw then
+			for _, key in ipairs(house.keys) do s.panels[key].kw = kw end
+		end
+	end
+	return houses
+end
+
+-- A panel's window reads it live, at most every few seconds a house.
+local readAt = {}
+local function readPanelNow(s, key)
+	local panel = s.panels[key]
+	if not panel then return end
+	if relinkPanel(key, panel) then changed(s) end
+	local now = getTimestampMs()
+	local stamp = panel.house or key
+	if readAt[stamp] and now - readAt[stamp] < 5000 then return end
+	readAt[stamp] = now
+	readPanels(s, key)
+end
+
+local function meterPanels()
+	local s = state()
+	local relinked = false
+	for key, panel in pairs(s.panels) do
+		if relinkPanel(key, panel) then relinked = true end
+	end
+	if relinked then changed(s) end
+	for _, house in pairs(readPanels(s)) do
 		local used = 0
 		for _, key in ipairs(house.keys) do
 			local panel = s.panels[key]
-			if kw then panel.kw = kw end
 			if panel.on then used = math.max(used, tonumber(panel.kw) or 0) end
 		end
-		if used > 0 and safehouse and DelEcon.addUsage then
-			DelEcon.addUsage(safehouse, DelHeat.POWER_ACTIVITY, used)
+		if used > 0 and house.safehouse and DelEcon.addUsage then
+			DelEcon.addUsage(house.safehouse, DelHeat.POWER_ACTIVITY, used)
 		end
 	end
 end
@@ -1463,6 +1554,7 @@ function Commands.info(player, args)
 			out.reach = DelHeat.STATION_REACH
 		end
 	elseif kind == PANEL then
+		readPanelNow(s, key)
 		local panel = s.panels[key]
 		local gen = panelGenerator(getCell():getGridSquare(x, y, z))
 		out.by = panel and panel.by

@@ -725,6 +725,16 @@ local function onFill(playerNum, context, worldobjects, test)
 	end
 	if not square then return end
 	local admin = DelHeat.isAdmin(player)
+	-- A house panel is a vanilla generator underneath: vanilla's "Generator"
+	-- entry (info as of a petrol generator, plug, switch) has nothing to do
+	-- with it - its own entry and window say all.
+	for _, object in ipairs(worldobjects) do
+		local info = DelHeat.parseSprite(object:getSprite() and object:getSprite():getName())
+		if (node and node.kind == DelHeat.PANEL) or (info and info.kind == DelHeat.PANEL) then
+			context:removeOptionByName(getText("ContextMenu_Generator"))
+			break
+		end
+	end
 
 	-- The player's work stays on the top level: the thing clicked, the pole,
 	-- the parts carried, the sites of his organizations.

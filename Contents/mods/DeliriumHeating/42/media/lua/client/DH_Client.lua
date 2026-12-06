@@ -30,9 +30,10 @@ end
 -- levels = { ["x,y,z"] = 0..LEVELS } for every radiator a heat unit serves;
 -- status = { boilers = { [anchor] = { facing, fuel, water, temp, on, load, supply } },
 --            pumps = { [cell] = works }, intakes = { [anchor] = works },
---            inlets = { [cell] = true }, taps = { [cell] = { fed, water } } }
+--            inlets = { [cell] = true }, taps = { [cell] = { fed, water } },
+--            closed = { [radiator] = true } (its valve shut) }
 local levels = {}
-local status = { boilers = {}, pumps = {}, intakes = {}, inlets = {}, taps = {}, turbines = {}, stores = {}, sites = {} }
+local status = { boilers = {}, pumps = {}, intakes = {}, inlets = {}, taps = {}, turbines = {}, stores = {}, sites = {}, closed = {} }
 local received = false
 
 local function request()
@@ -133,7 +134,7 @@ end
 -- asks for its thing again.
 function Replies.status(args)
 	status = {}
-	for _, name in ipairs({ "boilers", "pumps", "intakes", "inlets", "taps", "turbines", "stores", "sites" }) do
+	for _, name in ipairs({ "boilers", "pumps", "intakes", "inlets", "taps", "turbines", "stores", "sites", "closed" }) do
 		status[name] = type(args[name]) == "table" and args[name] or {}
 	end
 	DH_Window.ask()
@@ -257,6 +258,10 @@ local function boilerLines(record)
 	table.insert(lines, WHITE .. getText("IGUI_DelHeat_Temp", tostring(record.temp or 0)))
 	table.insert(lines, getText("IGUI_DelHeat_Fuel", number1(fuel), tostring(DelHeat.fuelCapacity())))
 	table.insert(lines, getText("IGUI_DelHeat_Water", tostring(water), tostring(DelHeat.waterCapacity())))
+	local load, max = tonumber(record.load) or 0, tonumber(record.max) or 0
+	if max > 0 then
+		table.insert(lines, (load > max and RED or WHITE) .. getText("IGUI_DelHeat_BoilerLoad", number1(load), number1(max)))
+	end
 	return lines
 end
 
@@ -275,6 +280,7 @@ local function infoLines(node)
 			or (RED .. getText(turbine.fed and "IGUI_DelHeat_TurbineCold" or "IGUI_DelHeat_TurbineNoSteam")) }
 	end
 	if node.kind == RADIATOR then
+		if status.closed[node.key] then return { getText("IGUI_DelHeat_ValveIsClosed") } end
 		local level = levels[node.key]
 		if level == nil then return { RED .. getText("IGUI_DelHeat_RadiatorDry") } end
 		if level <= 0 then return { getText("IGUI_DelHeat_RadiatorCold") } end
@@ -686,6 +692,13 @@ function DelHeat.petrolRoom(node)
 	return (DelHeat.storeCapacity() - (tonumber(store and store.fuel) or 0)) / perLitre
 end
 
+-- The valve of a radiator, turned at it (the server lets nobody do it in
+-- somebody else's safehouse).
+local function turnValve(player, node)
+	local cell = { x = node.x, y = node.y, z = node.z }
+	DelHeat.act(player, { cell }, "valve", cell, 30, true)
+end
+
 -- Litre by litre as at a gas pump (DH_PumpAction), stopped any time.
 local function pumpVehicle(player, node, square, entry)
 	local room = DelHeat.petrolRoom(node)
@@ -749,6 +762,10 @@ local function onFill(playerNum, context, worldobjects, test)
 		if lines then option.toolTip = tooltip(lines) end
 		if node.kind == DelHeat.STORE and node.model == "petrol" then
 			pumpMenu(context, player, node, square, fuelVehicles(node))
+		end
+		if node.kind == RADIATOR then
+			local key = status.closed[node.key] and "IGUI_DelHeat_ValveOpen" or "IGUI_DelHeat_ValveClose"
+			context:addOption(getText(key), player, turnValve, node)
 		end
 	end
 

@@ -50,12 +50,16 @@ local panelGenerator, keepPanel, dropPanel
 
 -- Worked out from the state, not saved; rebuilt whenever the network or a
 -- pump's power changes.
---   feeds[radiator] = { boiler anchor, ... }   load[boiler] = radiators fed
+--   feeds[radiator] = { boiler anchor, ... } of the open radiators of houses
+--   not cut off;   demand[boiler] = Gcal/h its radiators want (a radiator on
+--   two boilers half each);   radHouse[radiator] = the safehouse it is in
+--   turbines[set] = { boiler anchor, ... }   boilerTurbines[boiler] = { set, ... }
 --   supply[boiler] = working intakes that reach it
 --   heat[cell], water[cell] = cells the hot / the intake water would still go
 --   inlets[heat unit] = { boiler anchor, ... } for those hot water reaches
 --   reached[intake] = boilers its water arrives at
-local net = { feeds = {}, load = {}, supply = {}, heat = {}, water = {}, inlets = {}, reached = {} }
+local net = { feeds = {}, demand = {}, supply = {}, heat = {}, water = {}, inlets = {}, reached = {}, turbines = {},
+	boilerTurbines = {}, radHouse = {} }
 local dirty = true
 -- Radiator levels as last sent to the clients.
 local sentLevels = {}
@@ -71,7 +75,8 @@ end
 
 local function state()
 	local s = ModData.getOrCreate(DelHeat.STATE_KEY)
-	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills", "panels", "turbines", "stores", "sites" }) do
+	for _, name in ipairs({ "nodes", "cells", "boilers", "intakes", "rads", "inlets", "pumps", "pumpFacing", "taps", "mills",
+		"panels", "turbines", "stores", "sites", "closed", "heatCut" }) do
 		if type(s[name]) ~= "table" then s[name] = {} end
 	end
 	return s
@@ -229,6 +234,18 @@ local function relinkPanel(key, panel)
 	return touched
 end
 
+-- A heat unit by a safehouse bound to no heat company yet: the house pays
+-- the one of whoever put it up, if that is just one (an admin of the only
+-- one). Otherwise the head binds it in Economy.
+local function bindHeat(player, x, y, z)
+	if not DelEcon.bindService or not DelEcon.entryService then return end
+	local safehouse = panelHouseAt(x, y, z)
+	if not safehouse then return end
+	if DelEcon.entryService(DelEcon.houseEntry(DelEcon.getState(), safehouse), DelHeat.ACTIVITY) then return end
+	local halls = DelHeat.powerHalls(player, DelHeat.ACTIVITY)
+	if #halls == 1 then DelEcon.bindService(safehouse, DelHeat.ACTIVITY, halls[1].id, player:getUsername()) end
+end
+
 local function builderOf(player, name)
 	if DelHeat.isAdmin(player) then return "admin" end
 	if not DelHeat.playersBuild() then
@@ -380,16 +397,43 @@ local function flood(s, starts, reach, pumpReach, needsPower, medium)
 	return best, touched
 end
 
+-- Safehouse rectangles { key, x0, y0, x1, y1, safehouse } and the one a
+-- cell is in.
+local function houseRects()
+	local out = {}
+	local list = SafeHouse.getSafehouseList()
+	for i = 0, list:size() - 1 do
+		local safehouse = list:get(i)
+		local x0, y0 = safehouse:getX(), safehouse:getY()
+		table.insert(out, { key = DelEcon.houseKey(safehouse), x0 = x0, y0 = y0, x1 = x0 + safehouse:getW() - 1,
+			y1 = y0 + safehouse:getH() - 1, safehouse = safehouse })
+	end
+	return out
+end
+
+local function rectAt(rects, x, y)
+	for _, r in ipairs(rects) do
+		if x >= r.x0 and x <= r.x1 and y >= r.y0 and y <= r.y1 then return r end
+	end
+	return nil
+end
+
 local function rebuild(s)
 	local needsPower = DelHeat.pumpNeedsPower()
 	local pumpReach = DelHeat.pumpReach()
 	local radius, floors = DelHeat.inletRadius(), DelHeat.INLET_FLOORS
-	local feeds, load, supply, heat, water, inlets, reached = {}, {}, {}, {}, {}, {}, {}
+	local feeds, supply, heat, water, inlets, reached = {}, {}, {}, {}, {}, {}
 
-	local rads = {}
+	-- A closed valve, a house cut off for debt: the radiator takes nothing.
+	local rects = houseRects()
+	local rads, radHouse = {}, {}
 	for key, _ in pairs(s.rads) do
 		local x, y, z = DelHeat.unkey(key)
-		if x then table.insert(rads, { key = key, x = x, y = y, z = z }) end
+		local rect = x and rectAt(rects, x, y)
+		if x and not s.closed[key] and not (rect and s.heatCut[rect.key]) then
+			table.insert(rads, { key = key, x = x, y = y, z = z })
+			radHouse[key] = rect and rect.key
+		end
 	end
 
 	-- Hot water: boiler -> pipes -> heat units -> the radiators around them,
@@ -405,7 +449,7 @@ local function rebuild(s)
 				table.insert(turbines[anchor], bkey)
 			end
 		end
-		local fed, count = {}, 0
+		local fed = {}
 		for key, ahead in pairs(best) do
 			if (heat[key] or -1) < ahead then heat[key] = ahead end
 			if s.nodes[key] == INLET then
@@ -416,22 +460,25 @@ local function rebuild(s)
 					if not fed[rad.key] and math.abs(rad.x - ix) <= radius and math.abs(rad.y - iy) <= radius
 						and math.abs(rad.z - iz) <= floors then
 						fed[rad.key] = true
-						count = count + 1
 						if not feeds[rad.key] then feeds[rad.key] = {} end
 						table.insert(feeds[rad.key], bkey)
 					end
 				end
 			end
 		end
-		load[bkey] = count
 	end
 
-	-- A turbine's load (DH_Power: it and the panels of its network) is shared
-	-- by the boilers that feed it, in radiators.
-	for anchor, list in pairs(turbines) do
-		local share = (DelHeat.turbineLoad and DelHeat.turbineLoad(anchor) or DelHeat.stationLoad()) / #list
+	local demand, perRadiator = {}, DelHeat.radiatorGcal()
+	for _, list in pairs(feeds) do
 		for _, bkey in ipairs(list) do
-			load[bkey] = (load[bkey] or 0) + share
+			demand[bkey] = (demand[bkey] or 0) + perRadiator / #list
+		end
+	end
+	local boilerTurbines = {}
+	for anchor, list in pairs(turbines) do
+		for _, bkey in ipairs(list) do
+			boilerTurbines[bkey] = boilerTurbines[bkey] or {}
+			table.insert(boilerTurbines[bkey], anchor)
 		end
 	end
 
@@ -455,8 +502,8 @@ local function rebuild(s)
 		end
 	end
 
-	net = { feeds = feeds, load = load, supply = supply, heat = heat, water = water, inlets = inlets,
-		reached = reached, turbines = turbines }
+	net = { feeds = feeds, demand = demand, supply = supply, heat = heat, water = water, inlets = inlets,
+		reached = reached, turbines = turbines, boilerTurbines = boilerTurbines, radHouse = radHouse }
 	dirty = false
 end
 
@@ -465,19 +512,62 @@ local function network(s)
 	return net
 end
 
--- Heat level of every radiator a heat unit serves (0 while the water is cold).
-local function levels(s)
+-- Every boiler's heat, Gcal per hour: want (its radiators and its share of
+-- the turbines it feeds), full (the turbines as if their network were not
+-- tripped), max, share - the part of the want it gives, under 1 only when
+-- overloaded: then every radiator of it heats that much less - and fullShare.
+local function boilerLoads(s, n)
+	local out = {}
+	for bkey, boiler in pairs(s.boilers) do
+		local want = n.demand[bkey] or 0
+		local full = want
+		for _, anchor in ipairs(n.boilerTurbines[bkey] or {}) do
+			local count = #(n.turbines[anchor] or {})
+			if DelHeat.turbineGcal and count > 0 then
+				want = want + DelHeat.turbineGcal(anchor) / count
+				full = full + DelHeat.turbineGcal(anchor, true) / count
+			end
+		end
+		local max = DelHeat.boilerMaxGcal(boiler.model)
+		out[bkey] = { want = want, full = full, max = max, gives = math.min(want, max),
+			share = want > max and max / want or 1, fullShare = full > max and max / full or 1 }
+	end
+	return out
+end
+
+-- Heat level of every radiator a heat unit serves (0 while the water is
+-- cold), the boiler's share taken off.
+local function levels(s, loads)
 	local n = network(s)
+	loads = loads or boilerLoads(s, n)
 	local out = {}
 	for key, boilers in pairs(n.feeds) do
 		local level = 0
 		for _, bkey in ipairs(boilers) do
-			local boiler = s.boilers[bkey]
-			if boiler then level = math.max(level, DelHeat.heatLevel(boiler.temp)) end
+			local boiler, load = s.boilers[bkey], loads[bkey]
+			if boiler and load then
+				level = math.max(level, math.floor(DelHeat.heatLevel(boiler.temp) * load.share + 0.5))
+			end
 		end
 		out[key] = level
 	end
 	return out
+end
+
+-- Gcal per hour the radiators of every safehouse take now.
+local function houseHeat(s, lv)
+	local n = network(s)
+	lv = lv or levels(s)
+	local per, out = DelHeat.radiatorGcal(), {}
+	for key, level in pairs(lv) do
+		local house = n.radHouse[key]
+		if house and level > 0 then out[house] = (out[house] or 0) + per * level / DelHeat.LEVELS end
+	end
+	return out
+end
+
+local function round2(value)
+	return math.floor((tonumber(value) or 0) * 100 + 0.5) / 100
 end
 
 local function sameLevels(a, b)
@@ -494,6 +584,7 @@ local function statusOf(s)
 	local n = network(s)
 	local needsPower = DelHeat.pumpNeedsPower()
 	local boilers, pumps, intakes = {}, {}, {}
+	local loads = boilerLoads(s, n)
 	for key, boiler in pairs(s.boilers) do
 		boilers[key] = {
 			facing = boiler.facing,
@@ -501,7 +592,8 @@ local function statusOf(s)
 			water = math.floor((tonumber(boiler.water) or 0) + 0.5),
 			temp = math.floor((tonumber(boiler.temp) or 0) + 0.5),
 			on = boiler.on == true,
-			load = round1(n.load[key] or 0),
+			load = round1(loads[key] and loads[key].want or 0),
+			max = round1(loads[key] and loads[key].max or 0),
 			supply = n.supply[key] or 0,
 			model = boiler.model,
 		}
@@ -533,13 +625,17 @@ local function statusOf(s)
 	for key, site in pairs(s.sites) do
 		sites[key] = site.name
 	end
+	local closed = {}
+	for key, _ in pairs(s.closed) do
+		closed[key] = true
+	end
 	return { boilers = boilers, pumps = pumps, intakes = intakes, inlets = inlets, taps = taps, turbines = turbines, stores = stores,
-		sites = sites }
+		sites = sites, closed = closed }
 end
 
 -- To everyone; the heat only when it changed (or forced).
-local function pushHeat(s, force)
-	local now = levels(s)
+local function pushHeat(s, force, loads)
+	local now = levels(s, loads)
 	if not force and sameLevels(now, sentLevels) then return end
 	sentLevels = now
 	sendServerCommand(MODULE, "heat", { levels = now })
@@ -923,6 +1019,7 @@ function Commands.place(player, args)
 	end
 	changed(s)
 	if (name == "panel" or name == "turbine") and DelHeat.powerChanged then DelHeat.powerChanged() end
+	if name == "inlet" then bindHeat(player, x, y, z) end
 	notify(player, "IGUI_DelHeat_Placed")
 	log(string.format("Placed: %s (%s) %s at %s", player:getUsername(), who, name, key))
 end
@@ -1100,6 +1197,7 @@ function Commands.remove(player, args)
 		s.nodes[ckey] = nil
 		s.cells[ckey] = nil
 		s.rads[ckey] = nil
+		s.closed[ckey] = nil
 		s.inlets[ckey] = nil
 		s.taps[ckey] = nil
 		s.pumps[ckey] = nil
@@ -1148,7 +1246,13 @@ function keepPanel(s, key)
 			tostring(panel.house), tostring(panel.hall)))
 		if cut then tellHouse(panel.house, "IGUI_DelHeat_PanelCutNotice", hallTitle(panel.hall)) end
 	end
-	panel.on = (not DelHeat.panelPowered or DelHeat.panelPowered(x, y, z)) and not cut
+	-- live: it would have power but for an overload of its network - what
+	-- the network's draw counts (DelHeat.checkLoad, DH_Power.lua).
+	local powered, live = true, true
+	if DelHeat.panelPowered then powered, live = DelHeat.panelPowered(x, y, z) end
+	panel.live = live and not cut
+	panel.on = powered and not cut
+	panel.tripped = (live and not powered) or nil
 	local square = getCell():getGridSquare(x, y, z)
 	if not square then return end
 	local gen = panelGenerator(square)
@@ -1261,7 +1365,9 @@ local function readPanels(s, only)
 				local house = houses[panel.house] or { keys = {}, sources = {} }
 				houses[panel.house] = house
 				table.insert(house.keys, key)
-				if x and panel.on then table.insert(house.sources, { x = x, y = y, z = z }) end
+				-- Read while it would have power: an overload is judged by it.
+				local live = panel.live == true or (panel.live == nil and panel.on == true)
+				if x and live then table.insert(house.sources, { x = x, y = y, z = z }) end
 			end
 		elseif not only or key == only then
 			local square = x and cell:getGridSquare(x, y, z)
@@ -1319,6 +1425,46 @@ local function meterPanels()
 	end
 end
 Events.EveryHours.Add(meterPanels)
+
+-- Heat onto the bill of every safehouse, every game hour: what its open
+-- radiators took, RadiatorGcal each at full heat, less as the water is cooler
+-- or the boiler overloaded (Economy counts it only for a house bound to a heat
+-- company, DelEcon.addUsage).
+local function meterHeat()
+	if not DelEcon.addUsage then return end
+	local s = state()
+	for house, gcal in pairs(houseHeat(s)) do
+		local safehouse = DelEcon.findSafehouse(house)
+		if safehouse then DelEcon.addUsage(safehouse, DelHeat.ACTIVITY, round2(gcal)) end
+	end
+end
+Events.EveryHours.Add(meterHeat)
+
+-- Houses that owe their heat company longer than its grace days: their
+-- radiators go cold until paid (DelEcon.isServiceCut).
+local function checkHeatCut(s)
+	if not DelEcon.isServiceCut then return end
+	local econ = DelEcon.getState()
+	local rects, houses = houseRects(), {}
+	for key, _ in pairs(s.rads) do
+		local x, y = DelHeat.unkey(key)
+		local rect = x and rectAt(rects, x, y)
+		if rect then houses[rect.key] = rect.safehouse end
+	end
+	for house, safehouse in pairs(houses) do
+		local cut = DelEcon.isServiceCut(econ, safehouse, DelHeat.ACTIVITY) == true
+		if cut ~= (s.heatCut[house] == true) then
+			s.heatCut[house] = cut or nil
+			dirty = true
+			local id = DelEcon.houseService(econ, safehouse, DelHeat.ACTIVITY)
+			log(string.format("Heat %s: house %s, hall %s", cut and "cut off" or "back on", house, tostring(id)))
+			if cut then tellHouse(house, "IGUI_DelHeat_HeatCutNotice", hallTitle(id)) end
+		end
+	end
+	for house, _ in pairs(s.heatCut) do
+		if not houses[house] then s.heatCut[house] = nil end
+	end
+end
 
 -- Every panel, after the power lines changed (DH_Power.lua).
 function DelHeat.refreshPanels()
@@ -1498,7 +1644,9 @@ function Commands.info(player, args)
 			out.litres = math.floor((tonumber(boiler.water) or 0) + 0.5)
 			out.temp = math.floor((tonumber(boiler.temp) or 0) + 0.5)
 			out.on = boiler.on == true
-			out.load = n.load[anchor] or 0
+			local load = boilerLoads(s, n)[anchor]
+			out.load = round1(load and load.want or 0)
+			out.max = round1(load and load.max or DelHeat.boilerMaxGcal(boiler.model))
 			out.supply = n.supply[anchor] or 0
 			out.by = boiler.by
 		elseif intake then
@@ -1548,9 +1696,13 @@ function Commands.info(player, args)
 			out.boilers = #fed
 			out.temp = hottest(s, fed)
 			out.need = DelHeat.TURBINE_TEMP
-			out.load = round1(DelHeat.turbineLoad and DelHeat.turbineLoad(anchor) or DelHeat.stationLoad())
+			out.gcal = round1(DelHeat.turbineGcal and DelHeat.turbineGcal(anchor) or DelHeat.turbineIdleGcal())
+			out.share = tonumber(turbine.share) or 1
 			local feed = DelHeat.turbineFeed and DelHeat.turbineFeed(anchor)
-			if feed then out.pole, out.poleDist, out.netPoles, out.netPanels = feed.pole, feed.dist, feed.poles, feed.panels end
+			if feed then
+				out.pole, out.poleDist, out.netPoles, out.netPanels = feed.pole, feed.dist, feed.poles, feed.panels
+				out.kw, out.capacity, out.tripped, out.limited = round2(feed.kw), round2(feed.capacity), feed.tripped, feed.limited
+			end
 			out.reach = DelHeat.STATION_REACH
 		end
 	elseif kind == PANEL then
@@ -1561,7 +1713,11 @@ function Commands.info(player, args)
 		if panel then out.hall, out.house, out.kw, out.cut = panel.hall, panel.house, panel.kw, panel.cut end
 		out.on = gen ~= nil and gen:isActivated()
 		local feed = DelHeat.panelFeed and DelHeat.panelFeed(x, y, z)
-		if feed then out.pole, out.poleDist, out.polePowered, out.netPoles = feed.pole, feed.dist, feed.powered, feed.poles end
+		if feed then
+			out.pole, out.poleDist, out.polePowered, out.netPoles = feed.pole, feed.dist, feed.powered, feed.poles
+			out.tripped, out.limited = feed.tripped, feed.limited
+			out.netKw, out.netCapacity = feed.kw and round2(feed.kw), feed.capacity and round2(feed.capacity)
+		end
 		out.reach = DelHeat.PANEL_REACH
 		out.range = math.floor(tonumber(SandboxVars.GeneratorTileRange) or 20)
 		out.floors = math.floor(tonumber(SandboxVars.GeneratorVerticalPowerRange) or 3)
@@ -1574,9 +1730,17 @@ function Commands.info(player, args)
 			out.powered = millPowered(anchor)
 		end
 	elseif kind == RADIATOR then
+		local lv = levels(s)
+		out.closed = s.closed[key] == true
 		out.fed = n.feeds[key] ~= nil
 		out.temp = hottest(s, n.feeds[key])
-		out.level = out.temp and DelHeat.heatLevel(out.temp) or 0
+		out.level = lv[key] or 0
+		out.gcal = round2(DelHeat.radiatorGcal() * out.level / DelHeat.LEVELS)
+		local rect = rectAt(houseRects(), x, y)
+		if rect then
+			out.house, out.cut = rect.key, s.heatCut[rect.key] == true
+			out.houseGcal = round2(houseHeat(s, lv)[rect.key] or 0)
+		end
 	elseif kind then
 		out.heat, out.water = n.heat[key], n.water[key]
 		if kind == PUMP then
@@ -1600,9 +1764,33 @@ function Commands.info(player, args)
 				end
 			end
 			out.rads = count
+			local safehouse = panelHouseAt(x, y, z)
+			if safehouse then
+				out.house = DelEcon.houseKey(safehouse)
+				out.cut = s.heatCut[out.house] == true
+				out.houseGcal = round2(houseHeat(s)[out.house] or 0)
+			end
 		end
 	end
 	reply(player, "info", out)
+end
+
+-- The valve of a radiator: a closed one takes no heat and is not billed.
+-- Anybody at it but in somebody else's safehouse.
+function Commands.valve(player, args)
+	local x, y, z = coords(args)
+	if not x then return end
+	local s = state()
+	local key = DelHeat.key(x, y, z)
+	if s.nodes[key] ~= RADIATOR then return end
+	if not DelHeat.isAdmin(player) then
+		if not near(player, x, y, z) then return notify(player, "IGUI_DelHeat_ComeCloser") end
+		if foreign(player, getCell():getGridSquare(x, y, z)) then return notify(player, "IGUI_DelHeat_Safehouse") end
+	end
+	s.closed[key] = (not s.closed[key]) or nil
+	log(string.format("Valve: %s %s the radiator at %s", player:getUsername(), s.closed[key] and "closed" or "opened", key))
+	changed(s)
+	notify(player, s.closed[key] and "IGUI_DelHeat_ValveClosed" or "IGUI_DelHeat_ValveOpened")
 end
 
 -- The boiler under the cell, when the player stands near enough.
@@ -1858,8 +2046,7 @@ end
 local function everyMinute()
 	local s = state()
 	local n = network(s)
-	local base, perRadiator = DelHeat.burnPerHour(), DelHeat.burnPerRadiator()
-	local waterBase, waterPerRadiator = DelHeat.waterPerHour(), DelHeat.waterPerRadiator()
+	local loads = boilerLoads(s, n)
 	local waterCapacity, intakeRate = DelHeat.waterCapacity(), DelHeat.intakeRate()
 	local heatUp, coolDown = DelHeat.heatUpPerMinute(), DelHeat.coolDownPerMinute()
 	local air = ambient()
@@ -1881,11 +2068,11 @@ local function everyMinute()
 		end
 		local fuel, water = tonumber(boiler.fuel) or 0, tonumber(boiler.water) or 0
 		local temp = tonumber(boiler.temp) or air
-		local load = n.load[key] or 0
+		local gives = loads[key] and loads[key].gives or 0
 		water = math.min(waterCapacity, water + (n.supply[key] or 0) * intakeRate / 60)
 		if boiler.on and fuel > 0 and water > 0 then
-			fuel = math.max(0, fuel - (base + perRadiator * load) / 60)
-			water = math.max(0, water - (waterBase + waterPerRadiator * load) / 60)
+			fuel = math.max(0, fuel - DelHeat.burnFor(gives) / 60)
+			water = math.max(0, water - DelHeat.waterFor(gives) / 60)
 			temp = math.min(DelHeat.WATER_MAX, temp + heatUp)
 		elseif temp > air then
 			temp = math.max(air, temp - coolDown)
@@ -1894,17 +2081,25 @@ local function everyMinute()
 		end
 		boiler.fuel, boiler.water, boiler.temp = fuel, water, temp
 	end
-	if any then pushHeat(s, false) end
-	-- A turbine runs while a working boiler hot enough feeds it.
-	local switched = false
+	if any then pushHeat(s, false, loads) end
+	-- A turbine runs while a working boiler hot enough feeds it; it gives
+	-- its full power while that boiler raises all the steam its network
+	-- would take (share, DelHeat.checkLoad in DH_Power.lua).
+	local switched, reshared = false, false
 	for key, turbine in pairs(s.turbines) do
-		local runs = false
+		local runs, share = false, 0
 		for _, bkey in ipairs(n.turbines[key] or {}) do
 			local boiler = s.boilers[bkey]
 			if boiler and boiler.on and (tonumber(boiler.fuel) or 0) > 0 and (tonumber(boiler.water) or 0) > 0
 				and (tonumber(boiler.temp) or 0) >= DelHeat.TURBINE_TEMP then
 				runs = true
+				share = math.max(share, loads[bkey] and loads[bkey].fullShare or 1)
 			end
+		end
+		share = runs and math.floor(share * 100 + 0.5) / 100 or 1
+		if share ~= (tonumber(turbine.share) or 1) then
+			turbine.share = share < 1 and share or nil
+			reshared = true
 		end
 		if runs ~= (turbine.running == true) then
 			turbine.running = runs
@@ -1915,6 +2110,8 @@ local function everyMinute()
 	if switched then
 		pushStatus(s)
 		if DelHeat.powerChanged then DelHeat.powerChanged() end
+	elseif reshared and DelHeat.checkLoad then
+		DelHeat.checkLoad()
 	end
 end
 
@@ -2045,6 +2242,10 @@ local function everyTenMinutes()
 	for key, _ in pairs(s.panels) do
 		keepPanel(s, key)
 	end
+	-- The houses read again, for an overload to trip or clear soon.
+	readPanels(s)
+	if DelHeat.checkLoad then DelHeat.checkLoad() end
+	checkHeatCut(s)
 	for key, intake in pairs(s.intakes) do
 		any = true
 		local x, y, z = DelHeat.unkey(key)

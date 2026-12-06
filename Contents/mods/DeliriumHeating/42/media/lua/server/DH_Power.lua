@@ -147,6 +147,45 @@ local function turbinePole(s, anchor, turbine)
 	return best, bestDist
 end
 
+-- What the houses of a network draw, kW: every house once (each of its
+-- panels carries the whole house), the panels an overload switched off
+-- included - they are what overloads it (panel.live, DH_Server.lua).
+local function netKw(s, net)
+	local kw, houseKw = 0, {}
+	for _, panelKey in ipairs(net.panelKeys or {}) do
+		local panel = s.panels[panelKey]
+		local live = panel and (panel.live == true or (panel.live == nil and panel.on == true))
+		local used = live and tonumber(panel.kw) or 0
+		if panel and panel.house then
+			houseKw[panel.house] = math.max(houseKw[panel.house] or 0, used)
+		else
+			kw = kw + used
+		end
+	end
+	for _, used in pairs(houseKw) do kw = kw + used end
+	return kw
+end
+
+-- The most the running turbine sets of a network give, kW: TurbineMaxKw
+-- each, less while their boilers cannot raise all the steam it takes
+-- (turbine.share, kept by DH_Server.lua every minute).
+local function netCapacity(s, net)
+	local kw = 0
+	for _, anchor in ipairs(net.running or {}) do
+		local turbine = s.turbines[anchor]
+		local share = math.max(0, math.min(1, tonumber(turbine and turbine.share) or 1))
+		kw = kw + DelHeat.turbineMaxKw() * share
+	end
+	return kw
+end
+
+-- kW drawn, kW it may give, whether it is tripped: the houses draw more than
+-- the turbines give. A network with an admin's source never trips.
+local function netLoad(s, net)
+	local kw, capacity = netKw(s, net), netCapacity(s, net)
+	return kw, capacity, net.sources == 0 and net.stations > 0 and kw > capacity + 0.001
+end
+
 local function compute(s)
 	if not gridDirty then return grid end
 	-- Our wires, both ways.
@@ -166,7 +205,10 @@ local function compute(s)
 		local key = turbinePole(s, anchor, turbine)
 		if key then
 			attached[key] = (attached[key] or 0) + 1
-			if turbine.running then feeding[key] = (feeding[key] or 0) + 1 end
+			if turbine.running then
+				feeding[key] = feeding[key] or {}
+				table.insert(feeding[key], anchor)
+			end
 		end
 	end
 	local netOf, nets = {}, {}
@@ -174,7 +216,7 @@ local function compute(s)
 	for key, _ in pairs(s.poles) do
 		if not netOf[key] then
 			id = id + 1
-			local net = { poles = 0, sources = 0, stations = 0, panels = 0, turbines = 0, panelKeys = {} }
+			local net = { poles = 0, sources = 0, stations = 0, panels = 0, turbines = 0, panelKeys = {}, running = {} }
 			nets[id] = net
 			netOf[key] = id
 			local stack = { key }
@@ -182,7 +224,10 @@ local function compute(s)
 				local current = table.remove(stack)
 				net.poles = net.poles + 1
 				if s.poles[current].source then net.sources = net.sources + 1 end
-				if feeding[current] then net.stations = net.stations + feeding[current] end
+				for _, anchor in ipairs(feeding[current] or {}) do
+					net.stations = net.stations + 1
+					table.insert(net.running, anchor)
+				end
 				net.turbines = net.turbines + (attached[current] or 0)
 				local index = indexOf[current]
 				for _, other in ipairs(index and linked[index] or {}) do
@@ -219,6 +264,9 @@ local function compute(s)
 			table.insert(best.panelKeys, key)
 		end
 	end
+	for _, net in pairs(nets) do
+		net.kw, net.capacity, net.tripped = netLoad(s, net)
+	end
 	grid = { netOf = netOf, nets = nets }
 	gridDirty = false
 	return grid
@@ -230,8 +278,13 @@ local function netOfPole(s, key)
 	return id and g.nets[id] or nil
 end
 
-local function netPowered(net)
+-- Something feeds it (an overload aside).
+local function netLive(net)
 	return net ~= nil and (net.sources > 0 or net.stations > 0)
+end
+
+local function netPowered(net)
+	return netLive(net) and not net.tripped
 end
 
 local function polePowered(s, key)
@@ -305,16 +358,20 @@ end
 -- ---------------------------------------------------------------------------
 
 -- A panel at x, y, z has power: a powered connected pole within reach.
+-- Second: it would have but for an overload of the network.
 function DelHeat.panelPowered(x, y, z)
 	local s = state()
 	local px, py = math.floor(x), math.floor(y)
+	local live = false
 	for key, _ in pairs(s.poles) do
 		local qx, qy = unpoleKey(key)
-		if qx and math.max(math.abs(qx - px), math.abs(qy - py)) <= DelHeat.PANEL_REACH and polePowered(s, key) then
-			return true
+		if qx and math.max(math.abs(qx - px), math.abs(qy - py)) <= DelHeat.PANEL_REACH then
+			local net = netOfPole(s, key)
+			if netPowered(net) then return true, true end
+			if netLive(net) then live = true end
 		end
 	end
-	return false
+	return false, live
 end
 
 -- For the panel's window: the pole it would take its power from.
@@ -323,7 +380,9 @@ function DelHeat.panelFeed(x, y, z)
 	local key, dist = poleNear(s, math.floor(x), math.floor(y))
 	if not key then return nil end
 	local net = netOfPole(s, key)
-	return { pole = key, dist = dist, powered = netPowered(net), poles = net and net.poles or 0 }
+	return { pole = key, dist = dist, powered = netPowered(net), poles = net and net.poles or 0,
+		tripped = net and net.tripped == true, kw = net and net.kw, capacity = net and net.capacity,
+		limited = net ~= nil and net.sources == 0 }
 end
 
 -- The pole a turbine set gives its power to and its network, for the
@@ -335,36 +394,26 @@ function DelHeat.turbineFeed(anchor)
 	local key, dist = turbinePole(s, anchor, turbine)
 	if not key then return nil end
 	local net = netOfPole(s, key)
-	return { pole = key, dist = dist, poles = net and net.poles or 1, panels = net and net.panels or 0 }
+	return { pole = key, dist = dist, poles = net and net.poles or 1, panels = net and net.panels or 0,
+		kw = net and net.kw or 0, capacity = net and net.capacity or 0, tripped = net and net.tripped == true,
+		limited = net == nil or net.sources == 0 }
 end
 
--- A turbine set's load on its boilers, in radiators: its own, and the
--- panels of its network shared among the sets joined to it - PanelLoad for
--- each, PanelLoadPerKw for every kW the houses draw (the panels' last hourly
--- reading, DH_Server.lua).
-function DelHeat.turbineLoad(anchor)
+-- Steam a turbine set takes from its boilers, Gcal per hour: TurbineIdleGcal,
+-- and GcalPerKw for every kW its network's houses draw, shared among the
+-- running sets of the network. Nothing for the houses while it is tripped,
+-- unless `full` - what it would take, for the boilers' share (DH_Server.lua).
+function DelHeat.turbineGcal(anchor, full)
 	local s = state()
 	local turbine = s.turbines and s.turbines[anchor]
-	local load = DelHeat.stationLoad()
-	if not turbine then return load end
+	local gcal = DelHeat.turbineIdleGcal()
+	if not turbine then return gcal end
 	local key = turbinePole(s, anchor, turbine)
 	local net = key and netOfPole(s, key)
-	if net and net.turbines > 0 then
-		-- Every panel of a house carries the house's whole draw: count it once.
-		local kw, houseKw = 0, {}
-		for _, panelKey in ipairs(net.panelKeys or {}) do
-			local panel = s.panels[panelKey]
-			local used = panel and panel.on and tonumber(panel.kw) or 0
-			if panel and panel.house then
-				houseKw[panel.house] = math.max(houseKw[panel.house] or 0, used)
-			else
-				kw = kw + used
-			end
-		end
-		for _, used in pairs(houseKw) do kw = kw + used end
-		load = load + (DelHeat.panelLoad() * net.panels + DelHeat.panelLoadPerKw() * kw) / net.turbines
+	if net and net.stations > 0 and (full or not net.tripped) then
+		gcal = gcal + DelHeat.gcalPerKw() * (net.kw or 0) / net.stations
 	end
-	return load
+	return gcal
 end
 
 -- After a change: lamps, and the panels' generators on or off.
@@ -379,6 +428,23 @@ end
 -- (DH_Server.lua).
 function DelHeat.powerChanged()
 	changed(state())
+end
+
+-- The houses' readings or the turbines' steam changed (DH_Server.lua): a
+-- network that tripped or came back switches its panels and lamps.
+function DelHeat.checkLoad()
+	local s = state()
+	local g = compute(s)
+	for _, net in pairs(g.nets) do
+		local kw, capacity, tripped = netLoad(s, net)
+		net.kw, net.capacity = kw, capacity
+		if tripped ~= (net.tripped == true) then
+			log(string.format("Power: a network of %d poles %s: %.2f kW of %.2f kW", net.poles,
+				tripped and "tripped" or "is back", kw, capacity))
+			changed(s)
+			return
+		end
+	end
 end
 
 -- ---------------------------------------------------------------------------
@@ -824,6 +890,7 @@ function Commands.poleInfo(player, args)
 		out.by, out.source = pole.by, pole.source == true
 		out.poles, out.sources = net and net.poles or 1, (net and net.sources or 0) + (net and net.stations or 0)
 		out.powered = netPowered(net)
+		out.tripped = net ~= nil and net.tripped == true
 	end
 	reply(player, "poleInfo", out)
 end

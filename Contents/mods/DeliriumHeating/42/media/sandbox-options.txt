@@ -20,7 +20,40 @@ option DelHeat.FuelCapacity
 	translation = DelHeat_FuelCapacity,
 }
 
-option DelHeat.BurnPerHour
+option DelHeat.GcalPerFuel
+{
+	type = double,
+	min = 0.01,
+	max = 10000.0,
+	default = 10.0,
+
+	page = DelHeatHeat,
+	translation = DelHeat_GcalPerFuel,
+}
+
+option DelHeat.BoilerIdleGcal
+{
+	type = double,
+	min = 0.0,
+	max = 10000.0,
+	default = 5.0,
+
+	page = DelHeatHeat,
+	translation = DelHeat_BoilerIdleGcal,
+}
+
+option DelHeat.BoilerMaxGcal
+{
+	type = double,
+	min = 0.1,
+	max = 100000.0,
+	default = 50.0,
+
+	page = DelHeatHeat,
+	translation = DelHeat_BoilerMaxGcal,
+}
+
+option DelHeat.RadiatorGcal
 {
 	type = double,
 	min = 0.0,
@@ -28,18 +61,7 @@ option DelHeat.BurnPerHour
 	default = 1.0,
 
 	page = DelHeatHeat,
-	translation = DelHeat_BurnPerHour,
-}
-
-option DelHeat.BurnPerRadiator
-{
-	type = double,
-	min = 0.0,
-	max = 100.0,
-	default = 0.05,
-
-	page = DelHeatHeat,
-	translation = DelHeat_BurnPerRadiator,
+	translation = DelHeat_RadiatorGcal,
 }
 
 option DelHeat.HeatUpPerMinute
@@ -106,7 +128,7 @@ option DelHeat.WaterPerHour
 	translation = DelHeat_WaterPerHour,
 }
 
-option DelHeat.WaterPerRadiator
+option DelHeat.WaterPerGcal
 {
 	type = double,
 	min = 0.0,
@@ -114,7 +136,7 @@ option DelHeat.WaterPerRadiator
 	default = 0.5,
 
 	page = DelHeatHeat,
-	translation = DelHeat_WaterPerRadiator,
+	translation = DelHeat_WaterPerGcal,
 }
 
 option DelHeat.BoilerReach
@@ -234,37 +256,48 @@ option DelHeat.TapCapacity
 	translation = DelHeat_TapCapacity,
 }
 
-option DelHeat.StationLoad
+option DelHeat.SteamBoilerMaxGcal
 {
 	type = double,
-	min = 0.0,
-	max = 1000.0,
-	default = 20.0,
+	min = 0.1,
+	max = 100000.0,
+	default = 100.0,
 
 	page = DelHeatPower,
-	translation = DelHeat_StationLoad,
+	translation = DelHeat_SteamBoilerMaxGcal,
 }
 
-option DelHeat.PanelLoad
+option DelHeat.TurbineIdleGcal
 {
 	type = double,
 	min = 0.0,
-	max = 1000.0,
-	default = 4.0,
+	max = 10000.0,
+	default = 10.0,
 
 	page = DelHeatPower,
-	translation = DelHeat_PanelLoad,
+	translation = DelHeat_TurbineIdleGcal,
 }
 
-option DelHeat.PanelLoadPerKw
+option DelHeat.GcalPerKw
 {
 	type = double,
 	min = 0.0,
 	max = 1000.0,
-	default = 2.0,
+	default = 1.0,
 
 	page = DelHeatPower,
-	translation = DelHeat_PanelLoadPerKw,
+	translation = DelHeat_GcalPerKw,
+}
+
+option DelHeat.TurbineMaxKw
+{
+	type = double,
+	min = 0.1,
+	max = 100000.0,
+	default = 50.0,
+
+	page = DelHeatPower,
+	translation = DelHeat_TurbineMaxKw,
 }
 
 option DelHeat.KwPerUnit

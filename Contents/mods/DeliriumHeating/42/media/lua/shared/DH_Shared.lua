@@ -120,8 +120,13 @@ DelHeat.TOOL = "Base.PipeWrench"
 
 -- The organization activity (Delirium Economy) the admin ticks for a heat
 -- supply company: only its head and staff build and take apart the network.
+-- Also a metered service: the radiators of a safehouse are billed in Gcal.
 DelHeat.ACTIVITY = "heating"
-if DelEcon.addActivity then DelEcon.addActivity(DelHeat.ACTIVITY, "IGUI_DelHeat_Activity") end
+if DelEcon.METERED and DelEcon.addService then
+	DelEcon.addService(DelHeat.ACTIVITY, "IGUI_DelHeat_Activity", false, "IGUI_DelHeat_GcalUnit")
+elseif DelEcon.addActivity then
+	DelEcon.addActivity(DelHeat.ACTIVITY, "IGUI_DelHeat_Activity")
+end
 -- The power supply company: connects the vanilla utility poles, puts up
 -- house panels. It is also a metered service of the safehouses: a panel
 -- meters its house in kWh, the month's bill is kWh x the company's price
@@ -503,18 +508,26 @@ end
 
 function DelHeat.playersBuild() return sandbox().PlayersBuild ~= false end
 function DelHeat.fuelCapacity() return number(sandbox().FuelCapacity, 500, 1) end
--- Fuel units an idle boiler burns in a game hour: one unit is one such hour.
-function DelHeat.burnPerHour() return number(sandbox().BurnPerHour, 1, 0) end
--- Extra units per game hour for every radiator the boiler feeds.
-function DelHeat.burnPerRadiator() return number(sandbox().BurnPerRadiator, 0.05, 0) end
--- A running turbine loads its boilers like this many radiators, and every
--- house panel of its network like PanelLoad more.
-function DelHeat.stationLoad() return number(sandbox().StationLoad, 20, 0) end
+-- Heat is counted in Gcal per game hour. A burning boiler gives what its
+-- radiators (and turbines) take, up to its maximum, plus its own losses; a
+-- fuel unit is worth GcalPerFuel of it.
+function DelHeat.gcalPerFuel() return number(sandbox().GcalPerFuel, 10, 0.01) end
+function DelHeat.boilerIdleGcal() return number(sandbox().BoilerIdleGcal, 5, 0) end
+function DelHeat.radiatorGcal() return number(sandbox().RadiatorGcal, 1, 0) end
+-- The most a boiler house and a station boiler give, Gcal per hour.
+function DelHeat.boilerMaxGcal(model)
+	if model == "steam" then return number(sandbox().SteamBoilerMaxGcal, 100, 0.1) end
+	return number(sandbox().BoilerMaxGcal, 50, 0.1)
+end
+-- A running turbine set takes TurbineIdleGcal of steam, and GcalPerKw more
+-- for every kW the houses of its network draw; it gives at most TurbineMaxKw.
+function DelHeat.turbineIdleGcal() return number(sandbox().TurbineIdleGcal, 10, 0) end
+function DelHeat.gcalPerKw() return number(sandbox().GcalPerKw, 1, 0) end
+function DelHeat.turbineMaxKw() return number(sandbox().TurbineMaxKw, 50, 0.1) end
+-- Fuel units a boiler burns in a game hour giving `gcal`.
+function DelHeat.burnFor(gcal) return (DelHeat.boilerIdleGcal() + math.max(0, gcal)) / DelHeat.gcalPerFuel() end
 -- Fuel units a petrol tank, a gas tank or a coal feeder holds.
 function DelHeat.storeCapacity() return number(sandbox().StoreCapacity, 2000, 1) end
-function DelHeat.panelLoad() return number(sandbox().PanelLoad, 4, 0) end
--- Load on the station per kW the house panels of its network draw.
-function DelHeat.panelLoadPerKw() return number(sandbox().PanelLoadPerKw, 2, 0) end
 -- kW per vanilla generator consumption unit (a fridge with a freezer is
 -- 0.13, a lit lamp 0.002, a stove 0.09).
 function DelHeat.kwPerUnit() return number(sandbox().KwPerUnit, 10, 0) end
@@ -524,7 +537,9 @@ function DelHeat.coolDownPerMinute() return number(sandbox().CoolDownPerMinute, 
 -- pumped in per game hour by every working intake that reaches the boiler.
 function DelHeat.waterCapacity() return number(sandbox().WaterCapacity, 1000, 1) end
 function DelHeat.waterPerHour() return number(sandbox().WaterPerHour, 10, 0) end
-function DelHeat.waterPerRadiator() return number(sandbox().WaterPerRadiator, 0.5, 0) end
+-- Litres more for every Gcal the boiler gives.
+function DelHeat.waterPerGcal() return number(sandbox().WaterPerGcal, 0.5, 0) end
+function DelHeat.waterFor(gcal) return DelHeat.waterPerHour() + DelHeat.waterPerGcal() * math.max(0, gcal) end
 function DelHeat.intakeRate() return number(sandbox().IntakeRate, 200, 0) end
 -- Cells of pipe the water travels from an intake, from a boiler, and from a
 -- working pump.
@@ -942,14 +957,14 @@ end
 -- The power supply companies a house panel may be put up for: the ones the
 -- player heads or works for, every one for an admin. { { id, hall } } in
 -- Economy's order; empty without Economy's organizations.
-function DelHeat.powerHalls(player)
+function DelHeat.powerHalls(player, activity)
 	local out = {}
 	if not player or not DelEcon.hasActivity or not DelEcon.getState then return out end
 	local state = DelEcon.getState()
 	local admin = DelHeat.isAdmin(player)
 	for _, id in ipairs(DelEcon.hallIds(state)) do
 		local hall = state.halls[id]
-		if DelEcon.hasActivity(hall, DelHeat.POWER_ACTIVITY)
+		if DelEcon.hasActivity(hall, activity or DelHeat.POWER_ACTIVITY)
 			and (admin or DelEcon.isMayorOf(hall, player) or DelEcon.isStaffOf(hall, player)) then
 			table.insert(out, { id = id, hall = hall })
 		end

@@ -204,13 +204,20 @@ function DH_Window:boiler(d, y)
 	else
 		y = self:addLine(y, getText("IGUI_DelHeat_SupplyNo"), RED)
 	end
-	y = self:addLine(y, getText("IGUI_DelHeat_Radiators", tostring(load)))
-	local perHour = DelHeat.burnPerHour() + DelHeat.burnPerRadiator() * load
+	-- Heat: what is taken of it, Gcal per hour; over the maximum every
+	-- radiator gets less.
+	local max = tonumber(d.max) or DelHeat.boilerMaxGcal(d.model)
+	local gives = math.min(load, max)
+	y = self:addBar(y, getText("IGUI_DelHeat_BoilerLoad", number1(load), number1(max)), load / math.max(max, 0.01),
+		load > max and RED or TEMP_COLOUR)
+	if load > max then
+		y = self:addLine(y, getText("IGUI_DelHeat_BoilerOver", tostring(math.floor(max * 100 / load + 0.5))), RED)
+	end
+	local perHour = DelHeat.burnFor(gives)
 	if perHour > 0 then
 		y = self:addLine(y, getText("IGUI_DelHeat_BurnRate", number1(perHour), number1(fuel / perHour)))
 	end
-	local waterPerHour = DelHeat.waterPerHour() + DelHeat.waterPerRadiator() * load
-	y = self:addLine(y, getText("IGUI_DelHeat_WaterRate", number1(waterPerHour)))
+	y = self:addLine(y, getText("IGUI_DelHeat_WaterRate", number1(DelHeat.waterFor(gives))))
 	y = self:addLine(y, getText("IGUI_DelHeat_BoilerReachLine", tostring(DelHeat.boilerReach())), GREY)
 	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 
@@ -275,10 +282,30 @@ function DH_Window:intake(d, y)
 	return y
 end
 
--- The power company of a panel and the house's bill, from Delirium
--- Economy's copy of the state.
+-- A house's bill for a metered service (power, heating) from Delirium
+-- Economy's copy of the state: the month's units x price, the debt. billKey
+-- takes the units, the price and the sum.
+function DH_Window:houseBill(d, y, service, billKey)
+	local state = DelEcon.getState and DelEcon.getState()
+	local safehouse = d.house and DelEcon.findSafehouse and DelEcon.findSafehouse(d.house)
+	if not safehouse or not DelEcon.serviceUsage then return y end
+	local id, provider, charged = DelEcon.houseService(state, safehouse, service)
+	if not provider then return y end
+	if not charged then return self:addLine(y, getText("IGUI_DelHeat_PanelNoCharge"), GREY) end
+	local used = DelEcon.serviceUsage(state, safehouse, service)
+	local price = DelEcon.servicePrice(provider, service)
+	y = self:addLine(y, getText(billKey, string.format("%.1f", used), Currency.format(price),
+		Currency.format(DelShops.round(used * price))))
+	local debt = DelEcon.debtTo(DelEcon.houseEntry(state, safehouse), id)
+	if debt > 0 and not d.cut then
+		local _, left = DelEcon.isServiceCut(state, safehouse, service)
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelDebt", Currency.format(debt), tostring(left or 0)), RED)
+	end
+	return y
+end
+
+-- The power company of a panel and the house's bill.
 function DH_Window:panelBill(d, y)
-	local POWER = DelHeat.POWER_ACTIVITY
 	local state = DelEcon.getState and DelEcon.getState()
 	local hall = d.hall and DelEcon.getHall and DelEcon.getHall(state, d.hall)
 	if hall then
@@ -287,21 +314,25 @@ function DH_Window:panelBill(d, y)
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelFree"), GREY)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_PanelKw", string.format("%.2f", tonumber(d.kw) or 0)))
-	local safehouse = d.house and DelEcon.findSafehouse and DelEcon.findSafehouse(d.house)
-	if not safehouse or not DelEcon.serviceUsage then return y end
-	local id, provider, charged = DelEcon.houseService(state, safehouse, POWER)
-	if not provider then return y end
-	if not charged then return self:addLine(y, getText("IGUI_DelHeat_PanelNoCharge"), GREY) end
-	local used = DelEcon.serviceUsage(state, safehouse, POWER)
-	local price = DelEcon.servicePrice(provider, POWER)
-	y = self:addLine(y, getText("IGUI_DelHeat_PanelBill", string.format("%.1f", used), Currency.format(price),
-		Currency.format(DelShops.round(used * price))))
-	local debt = DelEcon.debtTo(DelEcon.houseEntry(state, safehouse), id)
-	if debt > 0 and not d.cut then
-		local _, left = DelEcon.isServiceCut(state, safehouse, POWER)
-		y = self:addLine(y, getText("IGUI_DelHeat_PanelDebt", Currency.format(debt), tostring(left or 0)), RED)
+	return self:houseBill(d, y, DelHeat.POWER_ACTIVITY, "IGUI_DelHeat_PanelBill")
+end
+
+-- The heat company of a house (bound in Economy), what its radiators take
+-- now and the month's bill.
+function DH_Window:heatBill(d, y)
+	if not d.house then return self:addLine(y, getText("IGUI_DelHeat_HeatNoHouse"), GREY) end
+	if d.cut then y = self:addLine(y, getText("IGUI_DelHeat_HeatCut"), RED) end
+	local state = DelEcon.getState and DelEcon.getState()
+	local safehouse = DelEcon.findSafehouse and DelEcon.findSafehouse(d.house)
+	local id, provider = nil, nil
+	if safehouse and DelEcon.houseService then id, provider = DelEcon.houseService(state, safehouse, DelHeat.ACTIVITY) end
+	if provider then
+		y = self:addLine(y, getText("IGUI_DelHeat_HeatHall", DelEcon.hallName(provider)))
+	else
+		y = self:addLine(y, getText("IGUI_DelHeat_HeatFree"), GREY)
 	end
-	return y
+	y = self:addLine(y, getText("IGUI_DelHeat_HouseGcal", string.format("%.2f", tonumber(d.houseGcal) or 0)))
+	return self:houseBill(d, y, DelHeat.ACTIVITY, "IGUI_DelHeat_HeatBill")
 end
 
 -- House power panel: on or off, the company and the bill, how far it
@@ -309,6 +340,8 @@ end
 function DH_Window:panel(d, y)
 	if d.cut then
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelCut"), RED)
+	elseif d.tripped then
+		y = self:addLine(y, getText("IGUI_DelHeat_PanelTripped"), RED)
 	elseif d.on then
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelOn"), GREEN)
 	else
@@ -322,6 +355,10 @@ function DH_Window:panel(d, y)
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelPoleOn", tostring(d.poleDist or 0), tostring(d.netPoles or 1)), GREEN)
 	else
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelPoleOff", tostring(d.poleDist or 0), tostring(d.netPoles or 1)), RED)
+	end
+	if d.limited and d.netCapacity and (d.polePowered or d.tripped) then
+		y = self:addLine(y, getText("IGUI_DelHeat_NetLoad", number1(d.netKw or 0), number1(d.netCapacity)),
+			d.tripped and RED or WHITE)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_PanelRange", tostring(d.range or 20), tostring(d.floors or 3)))
 	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
@@ -366,7 +403,19 @@ function DH_Window:turbine(d, y)
 	else
 		y = self:addLine(y, getText("IGUI_DelHeat_TurbineNoPole", tostring(d.reach or DelHeat.STATION_REACH)), RED)
 	end
-	y = self:addLine(y, getText("IGUI_DelHeat_TurbineLoad", tostring(d.load or 0)), GREY)
+	if d.pole and d.limited then
+		local capacity = tonumber(d.capacity) or 0
+		if d.running then
+			y = self:addLine(y, getText("IGUI_DelHeat_NetLoad", number1(d.kw or 0), number1(capacity)),
+				d.tripped and RED or WHITE)
+		end
+		if d.tripped then y = self:addLine(y, getText("IGUI_DelHeat_NetTripped"), RED) end
+	end
+	y = self:addLine(y, getText("IGUI_DelHeat_TurbineMax", number1(DelHeat.turbineMaxKw())), GREY)
+	if (tonumber(d.share) or 1) < 1 then
+		y = self:addLine(y, getText("IGUI_DelHeat_TurbineShort", tostring(math.floor((tonumber(d.share) or 1) * 100 + 0.5))), RED)
+	end
+	y = self:addLine(y, getText("IGUI_DelHeat_TurbineSteam", number1(d.gcal or 0)), GREY)
 	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 	return y
 end
@@ -492,6 +541,7 @@ function DH_Window:inlet(d, y)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_InletRadius", tostring(DelHeat.inletRadius())))
 	y = self:addLine(y, getText("IGUI_DelHeat_InletRads", tostring(d.rads or 0)))
+	y = self:heatBill(d, y)
 	return self:reachLines(d, y)
 end
 
@@ -514,7 +564,11 @@ end
 
 function DH_Window:radiator(d, y)
 	local level = tonumber(d.level) or 0
-	if not d.fed then
+	if d.closed then
+		y = self:addLine(y, getText("IGUI_DelHeat_ValveIsClosed"), GREY)
+	elseif d.cut then
+		y = self:addLine(y, getText("IGUI_DelHeat_HeatCut"), RED)
+	elseif not d.fed then
 		y = self:addLine(y, getText("IGUI_DelHeat_RadiatorDry"), RED)
 	elseif level <= 0 then
 		y = self:addLine(y, getText("IGUI_DelHeat_RadiatorCold"))
@@ -528,9 +582,12 @@ function DH_Window:radiator(d, y)
 		local air = math.floor(DelHeat.radiatorTemp() * level / DelHeat.LEVELS + 0.5)
 		y = self:addLine(y, getText("IGUI_DelHeat_RadiatorAir", tostring(air)))
 	end
+	y = self:addLine(y, getText("IGUI_DelHeat_RadiatorGcal", string.format("%.2f", tonumber(d.gcal) or 0),
+		number1(DelHeat.radiatorGcal())))
 	y = self:addLine(y, getText("IGUI_DelHeat_RadiatorReach", tostring(DelHeat.radiatorRadius())), GREY)
 	y = self:addLine(y, getText("IGUI_DelHeat_WarmHint", tostring(DelHeat.WATER_WARM), tostring(DelHeat.WATER_HOT)),
 		GREY)
+	if d.house then y = self:heatBill(d, y) end
 	return y
 end
 

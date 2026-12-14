@@ -8,34 +8,44 @@
 -- for when the window opens, every game minute and after every change the
 -- server announces. Rights shown here are only a convenience: the server
 -- checks every command.
+--
+-- The look is Delirium Economy's (DelEcon.Skin, shared with Shops): a header
+-- box with the name and the status, a body box with captioned sections and
+-- bars, button plates; under the box who built it and dismantle.
 
 if isServer() then return end
 
 require "ISUI/ISCollapsableWindow"
 require "ISUI/ISButton"
 require "DH_Shared"
+-- The look of Delirium Economy and Shops windows (Heating requires Economy).
+require "ISUI/DE_Skin"
 
 DH_Window = ISCollapsableWindow:derive("DH_Window")
 DH_Window.instance = nil
 
-local FONT_HGT_SMALL = getTextManager():getFontHeight(UIFont.Small)
+local K = DelEcon.Skin
+local FONT_H = K.FONT_H
 local PAD = 10
-local BUTTON_HGT = FONT_HGT_SMALL + 6
-local ROW = FONT_HGT_SMALL + 4
-local BAR_HGT = FONT_HGT_SMALL + 6
-local WIDTH = 400
+-- Text inside the body box.
+local INNER = PAD + 10
+local ROW = FONT_H + 4
+local BAR_HGT = FONT_H + 8
+local BTN_HGT = K.BTN_H
+local FUEL_ROW = BTN_HGT + 6
+local WIDTH = 440
 local FUEL_ROWS = 8
 local REFRESH_TICKS = 60
 -- The window closes when the player walks this far away.
 local CLOSE_DISTANCE = 25
 
-local WHITE = { 1, 1, 1 }
-local GREY = { 0.65, 0.65, 0.65 }
-local GREEN = { 0.5, 1, 0.5 }
-local RED = { 1, 0.4, 0.4 }
-local FUEL_COLOUR = { 0.8, 0.45, 0.1 }
-local WATER_COLOUR = { 0.15, 0.4, 0.8 }
-local TEMP_COLOUR = { 0.75, 0.2, 0.15 }
+local WHITE = K.TEXT
+local GREY = K.DIM
+local GREEN = K.GOOD
+local RED = K.BAD
+local FUEL_COLOUR = { r = 0.80, g = 0.45, b = 0.12 }
+local WATER_COLOUR = { r = 0.20, g = 0.45, b = 0.78 }
+local TEMP_COLOUR = { r = 0.78, g = 0.26, b = 0.18 }
 
 local function number1(value)
 	return tostring(math.floor((tonumber(value) or 0) * 10 + 0.5) / 10)
@@ -45,8 +55,8 @@ end
 function DH_Window.open(player, node, square)
 	if DH_Window.instance then DH_Window.instance:close() end
 	local x = (getCore():getScreenWidth() - WIDTH) / 2
-	local y = getCore():getScreenHeight() / 2 - 200
-	local ui = DH_Window:new(x, y, WIDTH, 120, player, node, square)
+	local y = getCore():getScreenHeight() / 2 - 220
+	local ui = DH_Window:new(x, y, WIDTH, 160, player, node, square)
 	ui:initialise()
 	ui:instantiate()
 	ui.pinButton:setVisible(false)
@@ -71,24 +81,28 @@ function DH_Window.onInfo(args)
 	ui:refresh()
 end
 
-function DH_Window:addButton(title, onclick)
-	local width = getTextManager():MeasureStringX(UIFont.Small, title) + 20
-	local button = ISButton:new(0, 0, width, BUTTON_HGT, title, self, onclick)
+local function buttonWidth(title)
+	return getTextManager():MeasureStringX(UIFont.Small, title) + 28
+end
+
+-- kind: "primary" (the main action, an accent plate) or "normal".
+function DH_Window:addButton(title, onclick, kind)
+	local button = ISButton:new(0, 0, buttonWidth(title), BTN_HGT, title, self, onclick)
 	button:initialise()
 	button:instantiate()
-	button.borderColor = { r = 0.7, g = 0.7, b = 0.7, a = 0.5 }
+	K.button(button, kind or "normal")
 	self:addChild(button)
 	return button
 end
 
 function DH_Window:createChildren()
 	ISCollapsableWindow.createChildren(self)
-	self.toggleBtn = self:addButton(getText("IGUI_DelHeat_SwitchOn"), DH_Window.onToggle)
+	self.toggleBtn = self:addButton(getText("IGUI_DelHeat_SwitchOn"), DH_Window.onToggle, "primary")
 	self.fillFuelBtn = self:addButton(getText("IGUI_DelHeat_FillFuel"), DH_Window.onFill)
 	self.fillFuelBtn.what = "fuel"
 	self.fillWaterBtn = self:addButton(getText("IGUI_DelHeat_FillWater"), DH_Window.onFill)
 	self.fillWaterBtn.what = "water"
-	self.loadAllBtn = self:addButton(getText("IGUI_DelHeat_LoadAllBtn"), DH_Window.onLoadAll)
+	self.loadAllBtn = self:addButton(getText("IGUI_DelHeat_LoadAllBtn"), DH_Window.onLoadAll, "primary")
 	self.fuelBtns = {}
 	for i = 1, FUEL_ROWS do
 		local button = self:addButton(getText("IGUI_DelHeat_LoadBtn"), DH_Window.onLoadRow)
@@ -97,12 +111,12 @@ function DH_Window:createChildren()
 	end
 	self.millBtns = {}
 	for _, name in ipairs({ "pipe", "coldpipe" }) do
-		local button = self:addButton("", DH_Window.onMill)
+		local button = self:addButton("", DH_Window.onMill, "primary")
 		button.pipe = name
 		table.insert(self.millBtns, button)
 	end
 	self.deliverBtn = self:addButton(getText("IGUI_DelHeat_SiteDeliverBtn"), DH_Window.onDeliver)
-	self.finishBtn = self:addButton(getText("IGUI_DelHeat_SiteFinishBtn"), DH_Window.onFinish)
+	self.finishBtn = self:addButton(getText("IGUI_DelHeat_SiteFinishBtn"), DH_Window.onFinish, "primary")
 	self.removeBtn = self:addButton(getText("IGUI_DelHeat_Dismantle"), DH_Window.onRemove)
 	self:refresh()
 end
@@ -121,34 +135,28 @@ end
 
 local function retitle(button, title)
 	button:setTitle(title)
-	button:setWidth(getTextManager():MeasureStringX(UIFont.Small, title) + 20)
+	button:setWidth(buttonWidth(title))
 end
 
--- Words of a text in lines no wider than the window.
-local function wrap(text, maxWidth)
-	local manager = getTextManager()
-	if manager:MeasureStringX(UIFont.Small, text) <= maxWidth then return { text } end
-	local out, line = {}, ""
-	for word in string.gmatch(text, "%S+") do
-		local longer = line == "" and word or (line .. " " .. word)
-		if line ~= "" and manager:MeasureStringX(UIFont.Small, longer) > maxWidth then
-			table.insert(out, line)
-			line = word
-		else
-			line = longer
-		end
-	end
-	if line ~= "" then table.insert(out, line) end
-	return out
+-- The line under the name in the header: whether the thing works.
+function DH_Window:setStatus(text, colour)
+	self.status = { text = text, colour = colour or WHITE }
 end
 
 -- Returns the y under the text.
 function DH_Window:addLine(y, text, colour)
-	for _, part in ipairs(wrap(text, self.width - PAD * 2)) do
+	for _, part in ipairs(K.wrap(text, self.width - INNER * 2)) do
 		table.insert(self.lines, { y = y, text = part, colour = colour or WHITE })
 		y = y + ROW
 	end
 	return y
+end
+
+-- A section title with an accent bar; returns the y under it.
+function DH_Window:addCaption(y, text)
+	y = y + 6
+	table.insert(self.captions, { y = y, text = text })
+	return y + FONT_H + 6
 end
 
 -- marks: fractions of the bar to draw a tick at.
@@ -160,6 +168,7 @@ end
 
 -- How far the boiler's and the intake's water would still go from here.
 function DH_Window:reachLines(d, y)
+	y = self:addCaption(y, getText("IGUI_DelHeat_Sec_Pipes"))
 	if d.heat then
 		y = self:addLine(y, getText("IGUI_DelHeat_ProbeHeatYes", tostring(d.heat)), GREEN)
 	else
@@ -174,22 +183,21 @@ function DH_Window:reachLines(d, y)
 end
 
 function DH_Window:boiler(d, y)
-	local right = self.width - PAD
+	local right = self.width - INNER
 	local admin = DelHeat.isAdmin(self.player)
 	local fuel, litres, temp = tonumber(d.fuel) or 0, tonumber(d.litres) or 0, tonumber(d.temp) or 0
 	local fuelCapacity, waterCapacity = DelHeat.fuelCapacity(), DelHeat.waterCapacity()
 	local load = tonumber(d.load) or 0
 
 	if not d.on then
-		y = self:addLine(y, getText("IGUI_DelHeat_Off"))
+		self:setStatus(getText("IGUI_DelHeat_Off"))
 	elseif litres <= 0 then
-		y = self:addLine(y, getText("IGUI_DelHeat_OutOfWater"), RED)
+		self:setStatus(getText("IGUI_DelHeat_OutOfWater"), RED)
 	elseif fuel <= 0 then
-		y = self:addLine(y, getText("IGUI_DelHeat_OutOfFuel"), RED)
+		self:setStatus(getText("IGUI_DelHeat_OutOfFuel"), RED)
 	else
-		y = self:addLine(y, getText("IGUI_DelHeat_Burning"), GREEN)
+		self:setStatus(getText("IGUI_DelHeat_Burning"), GREEN)
 	end
-	y = y + 2
 	y = self:addBar(y, getText("IGUI_DelHeat_Fuel", number1(fuel), tostring(fuelCapacity)), fuel / fuelCapacity,
 		FUEL_COLOUR)
 	y = self:addBar(y, getText("IGUI_DelHeat_Water", tostring(litres), tostring(waterCapacity)),
@@ -219,15 +227,13 @@ function DH_Window:boiler(d, y)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_WaterRate", number1(DelHeat.waterFor(gives))))
 	y = self:addLine(y, getText("IGUI_DelHeat_BoilerReachLine", tostring(DelHeat.boilerReach())), GREY)
-	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 
 	y = y + 4
 	retitle(self.toggleBtn, getText(d.on and "IGUI_DelHeat_SwitchOff" or "IGUI_DelHeat_SwitchOn"))
-	place(self.toggleBtn, PAD, y, true)
+	place(self.toggleBtn, INNER, y, true)
 	place(self.fillWaterBtn, right - self.fillWaterBtn.width, y, admin)
 	place(self.fillFuelBtn, right - self.fillWaterBtn.width - PAD - self.fillFuelBtn.width, y, admin)
-	y = y + BUTTON_HGT + PAD
-	self.separatorY = y - PAD / 2
+	y = y + BTN_HGT + 4
 
 	if d.model == "steam" then
 		y = self:addLine(y, getText("IGUI_DelHeat_StationFuels"), GREY)
@@ -239,46 +245,43 @@ end
 
 -- The fuel on the player a thing takes (accept), a row and a button per kind.
 function DH_Window:fuelRows(y, fuel, fuelCapacity, accept)
-	local right = self.width - PAD
+	local right = self.width - INNER - 4
 	self.fuel, self.fuelAll = DelHeat.fuelGroups(self.player, accept)
 	local full = fuelCapacity - fuel <= 0.01
 	local why = full and getText("IGUI_DelHeat_Full") or nil
-	if #self.fuel == 0 then
-		y = self:addLine(y, getText("IGUI_DelHeat_NoFuelItems"), GREY)
-		return y
-	end
-	y = self:addLine(y, getText("IGUI_DelHeat_FuelOnYou"))
+	y = self:addCaption(y, getText("IGUI_DelHeat_FuelOnYou"))
+	if #self.fuel == 0 then return self:addLine(y, getText("IGUI_DelHeat_NoFuelItems"), GREY) end
 	for i = 1, math.min(FUEL_ROWS, #self.fuel) do
 		local group = self.fuel[i]
 		local button = self.fuelBtns[i]
-		table.insert(self.lines, { y = y + (BUTTON_HGT - FONT_HGT_SMALL) / 2, colour = WHITE,
+		table.insert(self.rows, { y = y, index = i, colour = WHITE,
 			text = getText("IGUI_DelHeat_LoadGroup", group.name, tostring(#group.ids), number1(group.units)) })
-		place(button, right - button.width, y, true)
+		place(button, right - button.width, y + (FUEL_ROW - BTN_HGT) / 2, true)
 		enable(button, why)
-		y = y + BUTTON_HGT + 4
+		y = y + FUEL_ROW
 	end
 	if #self.fuel > FUEL_ROWS then
 		y = self:addLine(y, getText("IGUI_DelHeat_MoreFuel", tostring(#self.fuel - FUEL_ROWS)), GREY)
 	end
 	if #self.fuel > 1 then
+		y = y + 4
 		place(self.loadAllBtn, right - self.loadAllBtn.width, y, true)
 		enable(self.loadAllBtn, why)
-		y = y + BUTTON_HGT + 4
+		y = y + BTN_HGT + 4
 	end
 	return y
 end
 
 function DH_Window:intake(d, y)
 	if d.works then
-		y = self:addLine(y, getText("IGUI_DelHeat_Works"), GREEN)
+		self:setStatus(getText("IGUI_DelHeat_Works"), GREEN)
 	else
-		y = self:addLine(y, getText("IGUI_DelHeat_IntakeNoPower"), RED)
+		self:setStatus(getText("IGUI_DelHeat_IntakeNoPower"), RED)
 	end
 	local boilers = tonumber(d.boilers) or 0
 	y = self:addLine(y, getText("IGUI_DelHeat_IntakeBoilers", tostring(boilers)), boilers > 0 and GREEN or RED)
 	y = self:addLine(y, getText("IGUI_DelHeat_IntakeOutput", tostring(DelHeat.intakeRate())))
 	y = self:addLine(y, getText("IGUI_DelHeat_IntakeReachLine", tostring(DelHeat.intakeReach())), GREY)
-	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 	return y
 end
 
@@ -307,6 +310,7 @@ end
 -- The power company of a panel and the house's bill.
 function DH_Window:panelBill(d, y)
 	local state = DelEcon.getState and DelEcon.getState()
+	y = self:addCaption(y, getText("IGUI_DelHeat_Sec_Bill"))
 	local hall = d.hall and DelEcon.getHall and DelEcon.getHall(state, d.hall)
 	if hall then
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelHall", DelEcon.hallName(hall)))
@@ -320,6 +324,7 @@ end
 -- The heat company of a house (bound in Economy), what its radiators take
 -- now and the month's bill.
 function DH_Window:heatBill(d, y)
+	y = self:addCaption(y, getText("IGUI_DelHeat_Sec_Bill"))
 	if not d.house then return self:addLine(y, getText("IGUI_DelHeat_HeatNoHouse"), GREY) end
 	if d.cut then y = self:addLine(y, getText("IGUI_DelHeat_HeatCut"), RED) end
 	local state = DelEcon.getState and DelEcon.getState()
@@ -339,16 +344,17 @@ end
 -- powers the house.
 function DH_Window:panel(d, y)
 	if d.cut then
-		y = self:addLine(y, getText("IGUI_DelHeat_PanelCut"), RED)
+		self:setStatus(getText("IGUI_DelHeat_PanelCut"), RED)
 	elseif d.tripped then
-		y = self:addLine(y, getText("IGUI_DelHeat_PanelTripped"), RED)
+		self:setStatus(getText("IGUI_DelHeat_PanelTripped"), RED)
 	elseif d.on then
-		y = self:addLine(y, getText("IGUI_DelHeat_PanelOn"), GREEN)
+		self:setStatus(getText("IGUI_DelHeat_PanelOn"), GREEN)
 	else
-		y = self:addLine(y, getText("IGUI_DelHeat_PanelOff"), RED)
+		self:setStatus(getText("IGUI_DelHeat_PanelOff"), RED)
 	end
 	y = self:panelBill(d, y)
 	-- The pole it takes the power from.
+	y = self:addCaption(y, getText("IGUI_DelHeat_Sec_Network"))
 	if not d.pole then
 		y = self:addLine(y, getText("IGUI_DelHeat_PanelNoPole", tostring(d.reach or DelHeat.PANEL_REACH)), RED)
 	elseif d.polePowered then
@@ -361,27 +367,24 @@ function DH_Window:panel(d, y)
 			d.tripped and RED or WHITE)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_PanelRange", tostring(d.range or 20), tostring(d.floors or 3)))
-	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 	return y
 end
 
 -- A fuel store of the power station: its stock, the boilers it feeds, the
 -- fuel of its kind on the player.
 function DH_Window:store(d, y)
-	local right = self.width - PAD
+	local right = self.width - INNER
 	local admin = DelHeat.isAdmin(self.player)
 	local fuel, capacity = tonumber(d.fuel) or 0, tonumber(d.capacity) or DelHeat.storeCapacity()
 	y = self:addBar(y, getText("IGUI_DelHeat_StoreFuel", number1(fuel), tostring(capacity)), fuel / capacity, FUEL_COLOUR)
 	local boilers = tonumber(d.boilers) or 0
 	y = self:addLine(y, getText("IGUI_DelHeat_StoreBoilers", tostring(boilers)), boilers > 0 and GREEN or RED)
 	y = self:addLine(y, getText("IGUI_DelHeat_StoreHint"), GREY)
-	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 	y = y + 4
 	if admin then
 		place(self.fillFuelBtn, right - self.fillFuelBtn.width, y, true)
-		y = y + BUTTON_HGT + PAD
+		y = y + BTN_HGT + 4
 	end
-	self.separatorY = y - PAD / 2
 	return self:fuelRows(y, fuel, capacity, DelHeat.fuelAccept(DelHeat.STORE, d.model))
 end
 
@@ -389,14 +392,15 @@ end
 -- network it powers, the load it puts on the boilers.
 function DH_Window:turbine(d, y)
 	if d.running then
-		y = self:addLine(y, getText("IGUI_DelHeat_TurbineRuns"), GREEN)
+		self:setStatus(getText("IGUI_DelHeat_TurbineRuns"), GREEN)
 	elseif (tonumber(d.boilers) or 0) < 1 then
-		y = self:addLine(y, getText("IGUI_DelHeat_TurbineNoSteam"), RED)
+		self:setStatus(getText("IGUI_DelHeat_TurbineNoSteam"), RED)
 	else
-		y = self:addLine(y, getText("IGUI_DelHeat_TurbineCold"), RED)
+		self:setStatus(getText("IGUI_DelHeat_TurbineCold"), RED)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_TurbineBoilers", tostring(d.boilers or 0), tostring(d.temp or 0),
 		tostring(d.need or DelHeat.TURBINE_TEMP)))
+	y = self:addCaption(y, getText("IGUI_DelHeat_Sec_Network"))
 	if d.pole then
 		y = self:addLine(y, getText("IGUI_DelHeat_TurbinePole", tostring(d.poleDist or 0), tostring(d.netPoles or 1),
 			tostring(d.netPanels or 0)), GREEN)
@@ -416,7 +420,6 @@ function DH_Window:turbine(d, y)
 		y = self:addLine(y, getText("IGUI_DelHeat_TurbineShort", tostring(math.floor((tonumber(d.share) or 1) * 100 + 0.5))), RED)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_TurbineSteam", number1(d.gcal or 0)), GREY)
-	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 	return y
 end
 
@@ -432,10 +435,10 @@ end
 function DH_Window:site(d, y)
 	local plan = d.name and DelHeat.SITE_PLANS[d.name]
 	if not plan then return self:addLine(y, getText("IGUI_DelHeat_NoRecord"), RED) end
-	local right = self.width - PAD
+	local right = self.width - INNER
 	local admin = DelHeat.isAdmin(self.player)
-	y = self:addLine(y, getText("IGUI_DelHeat_SiteOf", getText("IGUI_DelHeat_Kind_" .. d.name)))
-	y = y + 2
+	self:setStatus(getText("IGUI_DelHeat_SiteOf", getText("IGUI_DelHeat_Kind_" .. d.name)))
+	y = self:addCaption(y, getText("IGUI_DelHeat_Sec_Materials"))
 	local have = type(d.have) == "table" and d.have or {}
 	local complete, moving = true, 0
 	for i, entry in ipairs(plan.needs) do
@@ -453,7 +456,7 @@ function DH_Window:site(d, y)
 		end
 		y = self:addLine(y, text, got >= entry.count and GREEN or WHITE)
 	end
-	y = y + 2
+	y = y + 4
 	local names, skillWhy = {}, nil
 	for _, skill in ipairs(plan.skills or {}) do
 		local perkName = getText("IGUI_perks_" .. skill[1])
@@ -466,11 +469,10 @@ function DH_Window:site(d, y)
 	local noMask = plan.mask and not hasMask(self.player)
 	if plan.mask then y = self:addLine(y, getText("IGUI_DelHeat_SiteMask"), noMask and RED or GREY) end
 	y = self:addLine(y, getText("IGUI_DelHeat_SiteHint"), GREY)
-	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 
 	y = y + 4
 	self.siteMoving = moving
-	place(self.deliverBtn, PAD, y, true)
+	place(self.deliverBtn, INNER, y, true)
 	enable(self.deliverBtn, moving < 1 and getText("IGUI_DelHeat_SiteNothing") or nil)
 	local why
 	if not admin then
@@ -487,15 +489,15 @@ function DH_Window:site(d, y)
 	end
 	place(self.finishBtn, right - self.finishBtn.width, y, true)
 	enable(self.finishBtn, why)
-	return y + BUTTON_HGT + 4
+	return y + BTN_HGT + 4
 end
 
 -- The pipe mill: power, the sheets the player carries, a button per pipe.
 function DH_Window:mill(d, y)
 	if d.powered then
-		y = self:addLine(y, getText("IGUI_DelHeat_Works"), GREEN)
+		self:setStatus(getText("IGUI_DelHeat_Works"), GREEN)
 	else
-		y = self:addLine(y, getText("IGUI_DelHeat_MillNoPower"), RED)
+		self:setStatus(getText("IGUI_DelHeat_MillNoPower"), RED)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_MillRate", tostring(DelHeat.MILL_PIPES)))
 	local have = DelHeat.countOf(self.player, DelHeat.MILL_SHEET)
@@ -508,24 +510,23 @@ function DH_Window:mill(d, y)
 	elseif sheets < 1 then
 		why = getText("IGUI_DelHeat_MillNoSheets")
 	end
-	y = y + 4
+	y = self:addCaption(y, getText("IGUI_DelHeat_Sec_Work"))
 	for _, button in ipairs(self.millBtns) do
 		retitle(button, getText("IGUI_DelHeat_MillMake_" .. button.pipe, tostring(sheets * DelHeat.MILL_PIPES),
 			tostring(sheets)))
-		place(button, PAD, y, true)
+		place(button, INNER, y, true)
 		enable(button, why)
 		button.sheets = sheets
-		y = y + BUTTON_HGT + 4
+		y = y + BTN_HGT + 4
 	end
-	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 	return y
 end
 
 function DH_Window:pump(d, y)
 	if d.works then
-		y = self:addLine(y, getText("IGUI_DelHeat_Works"), GREEN)
+		self:setStatus(getText("IGUI_DelHeat_Works"), GREEN)
 	else
-		y = self:addLine(y, getText("IGUI_DelHeat_PumpNoPower"), RED)
+		self:setStatus(getText("IGUI_DelHeat_PumpNoPower"), RED)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_PumpPush", tostring(DelHeat.pumpReach())), GREY)
 	return self:reachLines(d, y)
@@ -533,11 +534,11 @@ end
 
 function DH_Window:inlet(d, y)
 	if d.fed then
-		y = self:addLine(y, getText("IGUI_DelHeat_InletFed"), GREEN)
+		self:setStatus(getText("IGUI_DelHeat_InletFed"), GREEN)
 		y = self:addBar(y, getText("IGUI_DelHeat_Temp", tostring(d.temp or 0)), (tonumber(d.temp) or 0) / DelHeat.WATER_MAX,
 			TEMP_COLOUR, { DelHeat.WATER_WARM / DelHeat.WATER_MAX, DelHeat.WATER_HOT / DelHeat.WATER_MAX })
 	else
-		y = self:addLine(y, getText("IGUI_DelHeat_InletDry"), RED)
+		self:setStatus(getText("IGUI_DelHeat_InletDry"), RED)
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_InletRadius", tostring(DelHeat.inletRadius())))
 	y = self:addLine(y, getText("IGUI_DelHeat_InletRads", tostring(d.rads or 0)))
@@ -547,9 +548,9 @@ end
 
 function DH_Window:tap(d, y)
 	if d.fed then
-		y = self:addLine(y, getText("IGUI_DelHeat_TapFed"), GREEN)
+		self:setStatus(getText("IGUI_DelHeat_TapFed"), GREEN)
 	else
-		y = self:addLine(y, getText("IGUI_DelHeat_TapDry"), RED)
+		self:setStatus(getText("IGUI_DelHeat_TapDry"), RED)
 	end
 	local capacity = tonumber(d.capacity) or 1
 	y = self:addBar(y, getText("IGUI_DelHeat_TapTank", tostring(d.litres or 0), tostring(math.floor(capacity))),
@@ -558,22 +559,21 @@ function DH_Window:tap(d, y)
 	y = self:addLine(y, getText("IGUI_DelHeat_TapRadius", tostring(DelHeat.tapRadius())))
 	y = self:addLine(y, getText("IGUI_DelHeat_TapFixtures", tostring(d.fixtures or 0), tostring(d.fillable or 0)))
 	y = self:addLine(y, getText("IGUI_DelHeat_TapRate", tostring(math.floor(DelHeat.intakeRate()))), GREY)
-	if d.by then y = self:addLine(y, getText("IGUI_DelHeat_BuiltBy", tostring(d.by)), GREY) end
 	return self:reachLines(d, y)
 end
 
 function DH_Window:radiator(d, y)
 	local level = tonumber(d.level) or 0
 	if d.closed then
-		y = self:addLine(y, getText("IGUI_DelHeat_ValveIsClosed"), GREY)
+		self:setStatus(getText("IGUI_DelHeat_ValveIsClosed"), GREY)
 	elseif d.cut then
-		y = self:addLine(y, getText("IGUI_DelHeat_HeatCut"), RED)
+		self:setStatus(getText("IGUI_DelHeat_HeatCut"), RED)
 	elseif not d.fed then
-		y = self:addLine(y, getText("IGUI_DelHeat_RadiatorDry"), RED)
+		self:setStatus(getText("IGUI_DelHeat_RadiatorDry"), RED)
 	elseif level <= 0 then
-		y = self:addLine(y, getText("IGUI_DelHeat_RadiatorCold"))
+		self:setStatus(getText("IGUI_DelHeat_RadiatorCold"))
 	else
-		y = self:addLine(y, getText("IGUI_DelHeat_RadiatorWarm"), GREEN)
+		self:setStatus(getText("IGUI_DelHeat_RadiatorWarm"), GREEN)
 	end
 	local percent = math.floor(level * 100 / DelHeat.LEVELS + 0.5)
 	y = self:addBar(y, getText("IGUI_DelHeat_RadiatorHot", tostring(percent)), level / DelHeat.LEVELS, TEMP_COLOUR)
@@ -593,13 +593,18 @@ end
 
 -- Builds the lines and the bars and places the buttons for what the server
 -- told last; the height follows what is shown.
-function DH_Window:refresh()
+function DH_Window:refresh(again)
 	local d = self.data
 	local kind = self.node.kind
 	local name = DelHeat.nodeName(self.node)
-	local y = self:titleBarHeight() + PAD
-	self.lines, self.bars = {}, {}
-	self.separatorY = nil
+	-- The header (name and status), the body box under it, the footer (who
+	-- built it, dismantle) under the box.
+	self.headerY = self:titleBarHeight() + PAD
+	self.headerH = K.MEDIUM_H + FONT_H * math.max(1, #(self.statusLines or {})) + 20
+	self.bodyY = self.headerY + self.headerH + PAD
+	local y = self.bodyY + 6
+	self.lines, self.bars, self.captions, self.rows = {}, {}, {}, {}
+	self.status = nil
 	place(self.toggleBtn, 0, 0, false)
 	place(self.fillFuelBtn, 0, 0, false)
 	place(self.fillWaterBtn, 0, 0, false)
@@ -616,10 +621,10 @@ function DH_Window:refresh()
 	if kind == DelHeat.SITE and d and d.name then name = d.name end
 
 	if not d then
-		y = self:addLine(y, getText("IGUI_DelHeat_NoData"), GREY)
+		self:setStatus(getText("IGUI_DelHeat_NoData"), GREY)
 	elseif d.kind ~= kind then
 		-- Sprites the state knows nothing of, or the thing is gone.
-		y = self:addLine(y, getText("IGUI_DelHeat_NoRecord"), RED)
+		self:setStatus(getText("IGUI_DelHeat_NoRecord"), RED)
 	elseif kind == DelHeat.BOILER then
 		y = self:boiler(d, y)
 	elseif kind == DelHeat.INTAKE then
@@ -648,18 +653,31 @@ function DH_Window:refresh()
 		y = self:reachLines(d, y)
 	end
 
+	-- A long status wraps and the header grows: build again under it.
+	local statusLines = self.status and K.wrap(self.status.text, self.width - PAD * 2 - 28) or {}
+	local before = #(self.statusLines or {})
+	self.statusLines = statusLines
+	if not again and math.max(1, #statusLines) ~= math.max(1, before) then return self:refresh(true) end
+	-- An empty body (only the status) is not drawn.
+	self.bodyH = y + 2 - self.bodyY
+	if #self.lines + #self.bars + #self.captions + #self.rows == 0 then self.bodyH = 0 end
+	y = self.bodyH > 0 and (self.bodyY + self.bodyH + PAD) or self.bodyY
+
+	self.builtBy = d and d.kind == kind and d.by and getText("IGUI_DelHeat_BuiltBy", tostring(d.by)) or nil
 	local admin = DelHeat.isAdmin(self.player)
+	local footer = self.builtBy ~= nil
 	if admin or DelHeat.playersBuild() then
-		y = y + 4
 		retitle(self.removeBtn, getText(admin and "IGUI_DelHeat_Remove" or "IGUI_DelHeat_Dismantle"))
 		place(self.removeBtn, self.width - PAD - self.removeBtn.width, y, true)
 		local why = DelHeat.whyNotDismantle(self.player, name)
 		enable(self.removeBtn, why and getText(why) or nil)
-		y = y + BUTTON_HGT
+		footer = true
 	else
 		place(self.removeBtn, 0, 0, false)
 	end
-	self:setHeight(y + PAD)
+	self.footerY = y + (BTN_HGT - FONT_H) / 2
+	if footer then y = y + BTN_HGT + PAD end
+	self:setHeight(y)
 end
 
 function DH_Window:update()
@@ -676,26 +694,60 @@ function DH_Window:update()
 	self:refresh()
 end
 
+-- The boxes; the text and the bars go on top in render().
+function DH_Window:prerender()
+	ISCollapsableWindow.prerender(self)
+	if not self.headerY then return end
+	local w = self.width - PAD * 2
+	K.panel(self, PAD, self.headerY, w, self.headerH, 0.7)
+	self:drawRect(PAD, self.headerY, 4, self.headerH, 1, K.ACCENT.r, K.ACCENT.g, K.ACCENT.b)
+	if (self.bodyH or 0) > 0 then K.panel(self, PAD, self.bodyY, w, self.bodyH) end
+end
+
 function DH_Window:render()
 	ISCollapsableWindow.render(self)
-	local width = self.width - PAD * 2
+	if not self.headerY then return end
+	local hy = self.headerY
+	K.text(self, getText("IGUI_DelHeat_Kind_" .. DelHeat.nodeName(self.node)), PAD + 14, hy + 7, K.TEXT, UIFont.Medium)
+	if self.status then
+		for i, text in ipairs(self.statusLines or {}) do
+			K.text(self, text, PAD + 14, hy + 11 + K.MEDIUM_H + (i - 1) * FONT_H, self.status.colour)
+		end
+	end
+
+	local width = self.width - INNER * 2
 	for _, bar in ipairs(self.bars or {}) do
 		local c = bar.colour
-		self:drawRect(PAD, bar.y, width, BAR_HGT, 0.8, 0.1, 0.1, 0.1)
-		self:drawRect(PAD + 1, bar.y + 1, (width - 2) * bar.fraction, BAR_HGT - 2, 0.9, c[1], c[2], c[3])
-		for _, mark in ipairs(bar.marks or {}) do
-			self:drawRect(PAD + width * mark, bar.y, 1, BAR_HGT, 0.7, 1, 1, 1)
+		self:drawRect(INNER, bar.y, width, BAR_HGT, 0.8, 0.03, 0.03, 0.03)
+		if bar.fraction > 0 then
+			self:drawRect(INNER + 1, bar.y + 1, (width - 2) * bar.fraction, BAR_HGT - 2, 0.85, c.r, c.g, c.b)
+			-- A lighter top edge, like the plates of the buttons.
+			self:drawRect(INNER + 1, bar.y + 1, (width - 2) * bar.fraction, 2, 0.25, 1, 1, 1)
 		end
-		self:drawRectBorder(PAD, bar.y, width, BAR_HGT, 0.8, 0.5, 0.5, 0.5)
-		self:drawTextCentre(bar.text, self.width / 2, bar.y + (BAR_HGT - FONT_HGT_SMALL) / 2, 1, 1, 1, 1, UIFont.Small)
+		for _, mark in ipairs(bar.marks or {}) do
+			self:drawRect(INNER + width * mark, bar.y + 2, 1, BAR_HGT - 4, 0.8, K.TEXT.r, K.TEXT.g, K.TEXT.b)
+		end
+		self:drawRectBorder(INNER, bar.y, width, BAR_HGT, 0.9, K.RIM.r, K.RIM.g, K.RIM.b)
+		self:drawTextCentre(bar.text, self.width / 2, bar.y + (BAR_HGT - FONT_H) / 2, K.TEXT.r, K.TEXT.g, K.TEXT.b, 1,
+			UIFont.Small)
+	end
+	-- Fuel rows: zebra with a line under each, the button on the right.
+	for _, row in ipairs(self.rows or {}) do
+		if row.index % 2 == 0 then
+			self:drawRect(INNER - 4, row.y, width + 8, FUEL_ROW, 0.18, 0, 0, 0)
+		else
+			self:drawRect(INNER - 4, row.y, width + 8, FUEL_ROW, 0.05, 1, 1, 1)
+		end
+		self:drawRect(INNER - 4, row.y + FUEL_ROW - 1, width + 8, 1, 0.5, K.LINE.r, K.LINE.g, K.LINE.b)
+		K.text(self, row.text, INNER + 4, row.y + (FUEL_ROW - FONT_H) / 2, row.colour)
+	end
+	for _, caption in ipairs(self.captions or {}) do
+		K.caption(self, caption.text, INNER - 4, caption.y)
 	end
 	for _, line in ipairs(self.lines or {}) do
-		local c = line.colour
-		self:drawText(line.text, PAD, line.y, c[1], c[2], c[3], 1, UIFont.Small)
+		K.text(self, line.text, INNER, line.y, line.colour)
 	end
-	if self.separatorY then
-		self:drawRect(PAD, self.separatorY, width, 1, 0.5, 0.6, 0.6, 0.6)
-	end
+	if self.builtBy then K.text(self, self.builtBy, PAD + 4, self.footerY, K.DIM) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -773,7 +825,8 @@ function DH_Window:new(x, y, width, height, player, node, square)
 	o.player = player
 	o.node = node
 	o.square = square
-	o.title = getText("IGUI_DelHeat_Kind_" .. DelHeat.nodeName(node))
+	-- The name of the mod: the name of the thing is in the header.
+	o.title = "Delirium Utilities"
 	o.resizable = false
 	o.tick = 0
 	o.lines = {}

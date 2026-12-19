@@ -5,7 +5,7 @@
 -- it; pipes laid on the ground carry it, pump stations push it further; at
 -- a house the pipe ends in a heat unit, and the radiators within its radius
 -- warm the rooms the way a vanilla fireplace does (IsoHeatSource, made by
--- each client for the radiators near it).
+-- the server and each client for loaded radiators).
 --
 -- The network lives in the server's ModData as cells, "x,y,z" -> kind:
 --   "p" pipe, "u" pump, "i" heat unit, "b" boiler cell, "w" intake cell,

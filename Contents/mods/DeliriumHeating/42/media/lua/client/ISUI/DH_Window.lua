@@ -4,7 +4,7 @@
 -- depends on the kind. A boiler house: the state of the furnace, bars for
 -- fuel, water and water temperature, the fire button, the fuel the player
 -- carries with a button per kind. The rest: whether it works and what it
--- does. Everything comes from the server ("info" in DH_Server.lua), asked
+-- does. Device data comes from the server ("info" in DH_Server.lua), asked
 -- for when the window opens, every game minute and after every change the
 -- server announces. Rights shown here are only a convenience: the server
 -- checks every command.
@@ -578,9 +578,10 @@ function DH_Window:radiator(d, y)
 	local percent = math.floor(level * 100 / DelHeat.LEVELS + 0.5)
 	y = self:addBar(y, getText("IGUI_DelHeat_RadiatorHot", tostring(percent)), level / DelHeat.LEVELS, TEMP_COLOUR)
 	if d.fed then y = self:addLine(y, getText("IGUI_DelHeat_Temp", tostring(d.temp or 0))) end
-	if level > 0 then
-		local air = math.floor(DelHeat.radiatorTemp() * level / DelHeat.LEVELS + 0.5)
-		y = self:addLine(y, getText("IGUI_DelHeat_RadiatorAir", tostring(air)))
+	local climate = getClimateManager()
+	if climate and self.player:getCurrentSquare() then
+		local air = climate:getAirTemperatureForCharacter(self.player, true)
+		y = self:addLine(y, getText("IGUI_DelHeat_RadiatorAir", string.format("%.1f", air)))
 	end
 	y = self:addLine(y, getText("IGUI_DelHeat_RadiatorGcal", string.format("%.2f", tonumber(d.gcal) or 0),
 		number1(DelHeat.radiatorGcal())))

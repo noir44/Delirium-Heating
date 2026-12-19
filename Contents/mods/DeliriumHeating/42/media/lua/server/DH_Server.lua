@@ -633,9 +633,42 @@ local function statusOf(s)
 		sites = sites, closed = closed }
 end
 
+-- B42.23: living MP players skip thermoregulation in client BodyDamage.Update.
+-- The server cell does not prune sources. Track loaded squares ourselves.
+local serverSources = {}
+local function refreshServerHeat(now)
+	if not isServer() then return end -- SP shares the client's cell
+	local cell = getCell()
+	if not cell then return end
+	local full, radius = DelHeat.radiatorTemp(), DelHeat.radiatorRadius()
+	local active = {}
+	for key, level in pairs(now) do
+		if level > 0 then
+			local x, y, z = DelHeat.unkey(key)
+			if x and cell:getGridSquare(x, y, z) then
+				local temp = math.floor(full * level / DelHeat.LEVELS + 0.5)
+				local source = serverSources[key]
+				if source then
+					source:setTemperature(temp)
+					source:setRadius(radius)
+				else
+					source = IsoHeatSource.new(x, y, z, radius, temp)
+					cell:addHeatSource(source)
+				end
+				active[key] = source
+			end
+		end
+	end
+	for key, source in pairs(serverSources) do
+		if not active[key] then cell:removeHeatSource(source) end
+	end
+	serverSources = active
+end
+
 -- To everyone; the heat only when it changed (or forced).
 local function pushHeat(s, force, loads)
 	local now = levels(s, loads)
+	refreshServerHeat(now) -- squares can load or unload at unchanged levels
 	if not force and sameLevels(now, sentLevels) then return end
 	sentLevels = now
 	sendServerCommand(MODULE, "heat", { levels = now })

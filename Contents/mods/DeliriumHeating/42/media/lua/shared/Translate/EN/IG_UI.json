@@ -197,7 +197,7 @@
 	"IGUI_DelHeat_InletDry": "Hot water does not reach it",
 	"IGUI_DelHeat_InletRadius": "Serves the radiators within %1 cells",
 	"IGUI_DelHeat_RadiatorWarm": "Heating the room",
-	"IGUI_DelHeat_RadiatorAir": "Air at the radiator: up to %1 C",
+	"IGUI_DelHeat_RadiatorAir": "Air at your position (with wind): %1 C",
 	"IGUI_DelHeat_RadiatorReach": "The heat spreads %1 cells; walls and closed doors stop it",
 	"IGUI_DelHeat_InletRads": "Radiators in its radius: %1",
 	"IGUI_DelHeat_PumpPush": "With power it sends the water %1 cells further",

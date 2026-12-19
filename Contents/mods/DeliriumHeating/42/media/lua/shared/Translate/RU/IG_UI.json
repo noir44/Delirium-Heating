@@ -197,7 +197,7 @@
 	"IGUI_DelHeat_InletDry": "Горячая вода не доходит",
 	"IGUI_DelHeat_InletRadius": "Питает радиаторы в радиусе %1 клеток",
 	"IGUI_DelHeat_RadiatorWarm": "Греет комнату",
-	"IGUI_DelHeat_RadiatorAir": "Воздух у радиатора: до %1 °C",
+	"IGUI_DelHeat_RadiatorAir": "Воздух рядом с вами (с ветром): %1 °C",
 	"IGUI_DelHeat_RadiatorReach": "Тепло расходится на %1 клеток; стены и закрытые двери его не пропускают",
 	"IGUI_DelHeat_InletRads": "Радиаторов в радиусе: %1",
 	"IGUI_DelHeat_PumpPush": "С питанием гонит воду дальше на %1 клеток",
